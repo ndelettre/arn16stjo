@@ -6,3 +6,4 @@ work/
 # Sorties du pipeline
 output/
 results/
+__pycache__/

@@ -29,6 +29,7 @@ process REPORT {
 
     input:
     path result_files       // TSV NanoStat, hôte, sous-échantillonnage, EMU (tous échantillons)
+    path versions           // versions.yml : versions des outils qui ont tourné
     path logo
     val spike_name          // nom du contrôle interne ('' si aucun)
     val spike_species       // espèces du contrôle, séparées par des virgules ('' si aucun)
@@ -50,9 +51,6 @@ process REPORT {
         "Seuil interne EMU=${params.emu_min_abundance}",
         "Contrôle interne=${spike_name ?: 'aucun'}",
     ].collect { item -> "--param ${shellQuote(item)}" }.join(' ')
-    def tools = [
-        "NanoStat=1.6.0", "Chopper=0.9.0", "minimap2=2.31", "EMU=3.6.2", "Nextflow=${nextflow.version}",
-    ].collect { item -> "--tool ${shellQuote(item)}" }.join(' ')
     """
     report.py \\
         --input-dir . \\
@@ -64,7 +62,7 @@ process REPORT {
         --max-reads ${params.emu_max_reads} \\
         --min-reads 20 \\
         --min-pct 1 \\
-        ${run_params} \\
-        ${tools}
+        --versions "${versions}" \\
+        ${run_params}
     """
 }

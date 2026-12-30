@@ -2,7 +2,7 @@
 
 Pipeline Nextflow d'analyse du **16S full-length** séquencé sur **Oxford Nanopore** (R10.4.1), avec classification taxonomique par [EMU](https://github.com/treangenlab/emu) — compatible **EPI2ME Desktop**.
 
-> 🚧 Pipeline en cours de développement. Version actuelle : **0.3.2** (QC, retrait de l'hôte, classification EMU, rapport HTML).
+> 🚧 Pipeline en cours de développement. Version actuelle : **0.4.0** (QC, retrait de l'hôte, classification EMU, rapport HTML).
 
 ## Description
 
@@ -12,6 +12,7 @@ Le pipeline prend en entrée des reads déjà basecallés et démultiplexés (un
 
 ```
 FASTQ ─┬─ NANOSTAT (reads bruts)
+       ├─ BASECALLING_INFO (modèle, run et flow cell lus dans les en-têtes)
        └─ CHOPPER (longueur + qualité) ─┬─ NANOSTAT (reads filtrés)
                                         └─ HOST_FILTER (alignement sur l'hôte, reads hôte comptés et retirés)
                                            └─ SUBSAMPLE (≤ 20 000 reads) → EMU_ABUNDANCE ─┬─ EMU_COMBINE (espèce / genre / famille)
@@ -55,6 +56,17 @@ wget https://github.com/treangenlab/emu/raw/master/emu_database/emu_db_mar2026.z
 unzip emu_db_mar2026.zip && rm emu_db_mar2026.zip
 # → /data/databases/emu_db/emu_db_mar2026/{species_taxid.fasta, taxonomy.tsv}
 ```
+
+> ⚠️ **Chemins à adapter.** `/data/databases/...` est l'emplacement des bases sur la station de travail du laboratoire, et la valeur par défaut des paramètres `--host_reference` et `--emu_db`. Si vos bases sont ailleurs, indiquez leur chemin au lancement, dans le formulaire d'EPI2ME ou en ligne de commande :
+>
+> ```bash
+> nextflow run ndelettre/arn16stjo \
+>     --fastq_dir /chemin/vers/fastq \
+>     --host_reference /mes/bases/GRCh38.fa.gz \
+>     --emu_db /mes/bases/emu_db_mar2026
+> ```
+>
+> Il n'est pas nécessaire de modifier `nextflow.config`. Le pipeline s'arrête dès le démarrage, avec un message explicite, si le génome de l'hôte ou la base EMU est introuvable. Pour lancer sans retrait de l'hôte : `--host_reference false`.
 
 Le génome de l'hôte peut être fourni :
 - en **FASTA** : il est indexé une fois au début de chaque run (quelques minutes, ~10-15 Go de RAM). L'index (~7 Go) est écrit dans le dossier de travail de Nextflow, puis **supprimé dès que tous les échantillons sont alignés** ;
@@ -102,8 +114,8 @@ Deux fichiers donnant le même nom d'échantillon (ex. `S1.fastq` et `S1.fastq.g
 | `--min_length` | `1200` | Longueur minimale des reads (bp) |
 | `--max_length` | `1800` | Longueur maximale des reads (bp) |
 | `--min_quality` | `10` | Q-score moyen minimal des reads |
-| `--host_reference` | `/data/databases/host/GRCh38.fa.gz` | Génome de l'hôte (FASTA ou `.mmi`) ; vide ou `false` = étape ignorée |
-| `--emu_db` | `/data/databases/emu_db/emu_db_mar2026` | Dossier de la base EMU |
+| `--host_reference` | `/data/databases/host/GRCh38.fa.gz` (à adapter) | Génome de l'hôte (FASTA ou `.mmi`) ; vide ou `false` = étape ignorée |
+| `--emu_db` | `/data/databases/emu_db/emu_db_mar2026` (à adapter) | Dossier de la base EMU |
 | `--emu_max_reads` | `20000` | Reads analysés par EMU au maximum, tirés au hasard (0 = tous) |
 | `--emu_min_abundance` | `0.0001` | Seuil interne d'EMU (0,01 %) |
 | `--emu_keep_read_assignments` | `false` | Table d'attribution read → espèce |
@@ -144,6 +156,8 @@ results/
         ├── {échantillon}_emu.log
         ├── {échantillon}_read-assignment-distributions.tsv   # option
         └── {échantillon}_{unmapped,unclassified_mapped,filtered_mapped}.fastq.gz  # option
+results/versions.yml                            # versions des outils qui ont tourné
+results/basecalling_summary.tsv                 # modèle de basecalling, flow cell, run, canaux, dates
 output/
 ├── rapport_16S.html                            # rapport du run (voir ci-dessous)
 ├── pipeline_report.html                        # ressources utilisées par tâche
@@ -152,12 +166,12 @@ output/
 
 Points à connaître :
 - **Aucune compression entre les étapes** : les FASTQ circulent non compressés entre Chopper, le retrait de l'hôte, le sous-échantillonnage et EMU (compresser/décompresser à chaque étape avec gzip, sur 1 cœur, était l'étape la plus lente). Seuls les FASTQ conservés (`results/host_removed/`) sont compressés, à la fin, par **pigz sur 4 cœurs**, dans une tâche qui tourne en parallèle d'EMU, puis déplacés (pas de copie en double).
-- **En-têtes des reads réduits à l'identifiant** dès Chopper : Dorado y ajoute ~6,5 Ko de balises par read (2/3 de la taille du FASTQ), inutiles pour la suite. Les FASTQ publiés dans `results/host_removed/` n'ont donc que l'identifiant des reads.
+- **En-têtes des reads réduits à l'identifiant** dès Chopper : Dorado y ajoute ~6,5 Ko de balises par read (2/3 de la taille du FASTQ), inutiles pour la suite. Les FASTQ publiés dans `results/host_removed/` n'ont donc que l'identifiant des reads. L'essentiel est relevé avant ce filtrage, pour chaque échantillon, dans `results/basecalling_summary.tsv` et dans le rapport : modèle de basecalling, flow cell, run, nombre de canaux, dates du premier et du dernier read (une ligne par origine si un FASTQ en mélange plusieurs). Le canal et l'heure de chaque read ne sont conservés que dans les fichiers de MinKNOW.
 - **Ménage automatique de `work/`** : la sortie de Chopper est supprimée dès que NanoStat et le retrait de l'hôte l'ont lue, et les reads sans l'hôte dès qu'ils ont été compressés et analysés par EMU (comme l'index du génome hôte). Avec `--emu_max_reads 0`, EMU lit directement les reads sans l'hôte, sans copie. Conséquence : une relance avec `-resume` recalcule ces étapes.
 - **Reads hôte** : chaque échantillon est aligné séparément sur l'index du génome (10 cœurs par alignement, 2 en parallèle, chacun chargeant ~7-8 Go d'index en RAM). Un read est compté comme hôte si son alignement couvre au moins 50 % de sa longueur. L'index construit pendant le run étant supprimé à la fin, une relance avec `-resume` le reconstruit et refait les alignements sur l'hôte.
 - **Lignes non classées** : dans les tables EMU, `unmapped` = reads sans alignement sur la base 16S ; `mapped_filtered` et `mapped_unclassified` = reads alignés mais non attribués. Dans les tables `emu-combined-*`, ces reads sont regroupés sur la ligne sans nom de taxon.
 - **Échantillon sans read** (barcode vide, tout filtré, tout hôte, aucun read 16S) : le run continue, l'échantillon apparaît avec 0 read classé.
-- **Sous-échantillonnage** : EMU devient très lent au-delà de quelques dizaines de milliers de reads (la base 2026 est très redondante : ~30 reads/s avec 4 cœurs, plus de 12 h pour 1,4 million de reads). Au plus `--emu_max_reads` reads (20 000 par défaut) sont tirés au hasard par échantillon, avec une graine fixe (résultats reproductibles). Avec 20 000 reads, un taxon à 1 % représente ~200 reads. Les nombres de reads d'EMU et du contrôle interne portent sur ces reads analysés ; `emu_reads_summary.tsv` donne, pour chaque échantillon, le nombre de reads avant et après sous-échantillonnage.
+- **Sous-échantillonnage** : EMU devient très lent au-delà de quelques dizaines de milliers de reads (la base 2026 est très redondante : ~30 reads/s avec 4 cœurs, plus de 12 h pour 1,4 million de reads). Au plus `--emu_max_reads` reads (20 000 par défaut) sont tirés au hasard par échantillon, avec une graine fixe : relancer le pipeline sur les mêmes données donne les mêmes reads (Chopper tourne sur 1 seul cœur pour conserver leur ordre). Avec 20 000 reads, un taxon à 1 % représente ~200 reads. Les nombres de reads d'EMU et du contrôle interne portent sur ces reads analysés ; `emu_reads_summary.tsv` donne, pour chaque échantillon, le nombre de reads avant et après sous-échantillonnage.
 - **Seuils d'affichage** (≥ 20 reads et ≥ 1 %) : appliqués dans le rapport HTML et modifiables dans la page ; les tables ci-dessus contiennent tous les taxons.
 
 ### Rapport HTML (`output/rapport_16S.html`)
@@ -165,15 +179,30 @@ Points à connaître :
 Un seul fichier, au style du rapport phyloreport (logo HPSJ), à ouvrir dans un navigateur (Plotly est chargé depuis Internet) :
 
 - **Paramètres du run** et chiffres clés (échantillons, reads bruts, après Chopper, analysés par EMU) ;
+- **Traçabilité du basecalling** : modèle, flow cell, run et dates lus dans les en-têtes des FASTQ bruts ;
 - **Résumé par échantillon** : reads bruts, après Chopper, reads hôte (nombre et %), sans l'hôte, analysés et classés par EMU ;
-- **Contrôle qualité** (NanoStat) avant / après Chopper : graphique des reads (échelle log) et tableau (reads, Mb, longueur médiane, Q médiane, N50) ;
+- **Contrôle qualité** (NanoStat) avant / après Chopper : graphique des reads (échelle log ; un échantillon sans read y porte la mention « 0 read ») et tableau (reads, Mb, longueur médiane, Q médiane, N50) ;
 - **Contrôle interne** : reads estimés et abondance (% des reads classés) de chaque souche, par échantillon ;
 - **Abondances relatives** (EMU) :
   - barres empilées par échantillon, au rang **espèce, genre ou famille** ;
   - un taxon est affiché s'il atteint **à la fois** le nombre de reads minimum (20 par défaut) **et** l'abondance minimale (1 % par défaut) ; ces deux seuils se modifient dans la page ; le reste est regroupé dans « Sous les seuils » ;
+  - les seuils appliqués sont écrits au-dessus du graphique (donc sur une impression ou une image exportée), avec les seuils par défaut s'ils ont été modifiés ;
+  - un bandeau donne, au-dessus de chaque barre, la **part des reads analysés qui a pu être classée** : les barres vont toujours jusqu'à 100 % des reads *classés*, même quand la plupart des reads ne le sont pas ;
   - le contrôle interne est retiré et les abondances recalculées sur 100 % des reads classés ;
   - les 8 taxons les plus abondants ont chacun leur couleur (fixe, quels que soient les seuils), les autres sont regroupés dans « Autres taxons » (détail au survol) ;
   - tableau détaillé (échantillon, taxon, reads, %) téléchargeable en **CSV** (séparateur « ; », compatible Excel).
+
+## Tests
+
+Un jeu de données synthétique (`tests/data/`, aucune donnée de patient) permet de vérifier qu'une modification ne casse rien :
+
+```bash
+nextflow run . -profile test     # pipeline complet sur 4 petits échantillons (~1 min)
+tests/run_tests.sh               # plusieurs scénarios, résultats comparés à ceux attendus
+python3 -m unittest discover -s tests   # tests unitaires des scripts de bin/ (nécessite pandas)
+```
+
+Ces tests sont lancés par GitHub Actions (`.github/workflows/tests.yml`) à chaque pull request, avec les images Docker figées et la version de Nextflow fournie par EPI2ME Desktop (23.04.2). Le contenu du jeu de test est décrit dans `tests/make_test_data.py`.
 
 ## Images Docker
 
@@ -186,4 +215,4 @@ Toutes les images sont figées sur une version exacte pour garantir la reproduct
 | minimap2 (hôte) | `staphb/minimap2:2.31` |
 | pigz (compression finale) | `quay.io/biocontainers/pigz:2.8` |
 | EMU | `quay.io/biocontainers/emu:3.6.2--hdfd78af_0` |
-| Rapport (Python) | `nicolasdelettre/phyloreport:1.0.1` |
+| Rapport, traçabilité du basecalling (Python) | `python:3.12.16` (image officielle, figée par son empreinte sha256) |

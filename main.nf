@@ -1,11 +1,12 @@
 #!/usr/bin/env nextflow
 /*
 ========================================================================================
-    ARN16StJo — PIPELINE 16S FULL-LENGTH NANOPORE (EMU)  v0.3.2
+    ARN16StJo — PIPELINE 16S FULL-LENGTH NANOPORE (EMU)
     Compatible EPI2ME | Nextflow DSL2
 ========================================================================================
     WORKFLOW :
        NANOSTAT (reads bruts)
+       BASECALLING_INFO (modèle, run et flow cell lus dans les en-têtes)
        CHOPPER → NANOSTAT (reads filtrés)
                → HOST_FILTER (alignement sur l'hôte, comptage et retrait des reads)
                  (index du génome : HOST_INDEX au début, HOST_INDEX_CLEANUP à la fin)
@@ -27,6 +28,7 @@ nextflow.enable.dsl = 2
 // donc lancer NanoStat avant ET après Chopper sans dupliquer le module.
 // ─────────────────────────────────────────────────────────────────────────────
 include { NANOSTAT as NANOSTAT_RAW      } from './modules/nanostat.nf' // QC reads bruts
+include { BASECALLING_INFO              } from './modules/basecalling_info.nf' // Traçabilité du basecalling
 include { CHOPPER                       } from './modules/chopper.nf'  // Filtrage longueur/qualité
 include { NANOSTAT as NANOSTAT_FILTERED } from './modules/nanostat.nf' // QC reads filtrés
 include { HOST_INDEX                    } from './modules/host_index.nf'         // Index du génome hôte
@@ -59,9 +61,12 @@ workflow {
         : null
 
     // ── Bannière de démarrage ─────────────────────────────────────────────────
+    // La version n'est écrite qu'à un seul endroit : manifest.version, dans
+    // nextflow.config. padRight() garde le cadre aligné quelle que soit sa longueur.
+    def banner_title = "     ARN16StJo - 16S FULL-LENGTH NANOPORE (EMU)  v${workflow.manifest.version}".padRight(58)
     log.info """
     ╔══════════════════════════════════════════════════════════╗
-    ║     ARN16StJo - 16S FULL-LENGTH NANOPORE (EMU)  v0.3.2   ║
+    ║${banner_title}║
     ╚══════════════════════════════════════════════════════════╝
       Dossier FASTQ   : ${params.fastq_dir}
       Dossier sortie  : ${params.outdir}
@@ -111,8 +116,14 @@ workflow {
 
     // Vérifie que les souches du contrôle existent dans la base EMU : sinon,
     // leurs reads seraient attribués à une espèce proche et fausseraient tout.
+    // LEÇON : split('\t', -1) garde les champs vides, alors que tokenize('\t')
+    // les saute : sur une ligne sans nom d'espèce, tokenize lirait le genre à
+    // la place de l'espèce (2e colonne). Une ligne sans tabulation est ignorée.
     if (spike_in) {
-        def db_species = file("${params.emu_db}/taxonomy.tsv").readLines().collect { line -> line.tokenize('\t')[1] } as Set
+        def db_species = file("${params.emu_db}/taxonomy.tsv").readLines()
+            .collect { line -> line.split('\t', -1) }
+            .findAll { fields -> fields.size() > 1 }
+            .collect { fields -> fields[1] } as Set
         spike_in.species.findAll { sp -> !db_species.contains(sp) }.each { sp ->
             log.warn "Contrôle interne : '${sp}' est absente de la base EMU ${params.emu_db}"
         }
@@ -148,6 +159,14 @@ workflow {
     // LEÇON : le deuxième argument ("raw") est une simple valeur passée au
     // process : elle sert à nommer les fichiers et le dossier de sortie.
     NANOSTAT_RAW(ch_fastq, "raw")
+
+    // ── Traçabilité du basecalling ────────────────────────────────────────────
+    // À relever sur les FASTQ bruts : Chopper réduit les en-têtes à l'identifiant.
+    BASECALLING_INFO(ch_fastq)
+    BASECALLING_INFO.out.stats
+        .map { _sample_id, stats -> stats }
+        .collectFile(name: 'basecalling_summary.tsv', keepHeader: true, skip: 1,
+                     sort: { stats -> stats.name }, storeDir: params.resultsdir)
 
     // ── Filtrage longueur / qualité ───────────────────────────────────────────
     // Chopper garde les reads entre min_length et max_length avec un Q-score
@@ -193,6 +212,7 @@ workflow {
         // alimenter plusieurs process (ici COMPRESS_FASTQ et SUBSAMPLE).
         COMPRESS_FASTQ(HOST_FILTER.out.reads)
         ch_host_stats  = HOST_FILTER.out.stats.map { _sample_id, stats -> stats }
+        ch_host_versions = HOST_FILTER.out.version.mix(COMPRESS_FASTQ.out.version)
 
         if (!host_reference.endsWith('.mmi')) {
             HOST_INDEX_CLEANUP(ch_host_index, HOST_FILTER.out.stats.collect())
@@ -207,6 +227,7 @@ workflow {
         log.warn "Aucun génome hôte (--host_reference) : les reads de l'hôte ne sont ni comptés ni retirés."
         ch_reads_emu  = CHOPPER.out.reads
         ch_host_stats = channel.empty()
+        ch_host_versions = channel.empty()
     }
 
     // ── Sous-échantillonnage avant EMU ────────────────────────────────────────
@@ -237,6 +258,8 @@ workflow {
                 .join(HOST_FILTER.out.stats)
                 .map { sample_id, reads, _nanostat, _host -> tuple(sample_id, reads) }
         )
+        // COMPRESS_FASTQ.out.fastq_gz ne sert ici que de signal de fin : ce .gz est
+        // déplacé vers results/ et ne doit être lu par aucun process (voir le module).
         CLEANUP_NOHOST(
             HOST_FILTER.out.reads
                 .join(COMPRESS_FASTQ.out.fastq_gz)
@@ -264,7 +287,23 @@ workflow {
     // ── Contrôle interne ──────────────────────────────────────────────────────
     if (spike_in) {
         SPIKE_IN(ch_abundance_tables, spike_in.name, spike_in.species.join(','))
+        ch_spike_in = SPIKE_IN.out.counts   // repris tel quel par le rapport
+    } else {
+        ch_spike_in = channel.empty()
     }
+
+    // ── Versions des outils ───────────────────────────────────────────────────
+    // Chaque process renvoie la version de l'outil qu'il vient d'utiliser : le
+    // rapport n'affiche que des outils qui ont réellement tourné, sans liste à
+    // tenir à jour à la main quand une image change.
+    // LEÇON : un outil tourne une fois par échantillon ; .unique() ne garde
+    // qu'une ligne par outil (et en garderait deux si les versions différaient).
+    ch_versions = NANOSTAT_RAW.out.version
+        .mix(NANOSTAT_FILTERED.out.version, CHOPPER.out.version, ch_host_versions, EMU_ABUNDANCE.out.version)
+        .map { versions -> versions.text.trim() }
+        .mix(channel.of("Nextflow: \"${nextflow.version}\"".toString()))
+        .unique()
+        .collectFile(name: 'versions.yml', newLine: true, sort: true, storeDir: params.resultsdir)
 
     // ── Rapport HTML ──────────────────────────────────────────────────────────
     // LEÇON : .mix() fusionne les fichiers de résultats de toutes les étapes,
@@ -272,13 +311,16 @@ workflow {
     // une seule fois, à la fin, avec tous les échantillons.
     ch_report_files = NANOSTAT_RAW.out.stats.map { _sample_id, stats -> stats }
         .mix(NANOSTAT_FILTERED.out.stats.map { _sample_id, stats -> stats })
+        .mix(BASECALLING_INFO.out.stats.map { _sample_id, stats -> stats })
         .mix(ch_host_stats)
         .mix(SUBSAMPLE.out.stats.map { _sample_id, stats -> stats })
         .mix(EMU_ABUNDANCE.out.abundance.map { _sample_id, table -> table })
+        .mix(ch_spike_in)
         .collect()
 
     REPORT(
         ch_report_files,
+        ch_versions,
         file("${projectDir}/assets/logo_hpsj.webp", checkIfExists: true),
         spike_in ? spike_in.name : '',
         spike_in ? spike_in.species.join(',') : ''

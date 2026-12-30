@@ -33,6 +33,7 @@ process CHOPPER {
     output:
     tuple val(sample_id), path("${sample_id}_filtered.fastq"),    emit: reads
     tuple val(sample_id), path("${sample_id}_chopper.log"),       emit: log
+    path "versions.yml",                                          emit: version
 
     // ─────────────────────────────────────────────────────────────────────────
     // LEÇON : Chopper lit directement les .fastq et .fastq.gz (option -i)
@@ -52,10 +53,36 @@ process CHOPPER {
     // Un FASTQ d'entrée vide (barcode sans reads) n'est pas une erreur : on
     // produit un FASTQ vide pour que l'échantillon reste visible dans le
     // rapport avec 0 read, au lieu d'arrêter tout le run.
+    //
+    // LEÇON : ce garde ne regarde que le premier octet décompressé et ignore
+    // les erreurs de gzip : seul, il prendrait une archive illisible pour un
+    // barcode vide, et le run finirait en succès avec un échantillon à 0 read.
+    // On teste donc d'abord l'archive entière (gzip -t), pour distinguer trois
+    // états : illisible → erreur ; valide mais vide → 0 read ; valide → Chopper.
+    // Un .gz de 0 octet n'est pas une archive valide (transfert interrompu).
+    //
+    // LEÇON : --threads 1 est volontaire. Avec plusieurs cœurs, Chopper garde les
+    // mêmes reads mais les écrit dans un ordre qui change à chaque run ; or
+    // SUBSAMPLE tire des reads d'après leur position dans le fichier : malgré sa
+    // graine fixe, il tirait donc des reads différents d'un run à l'autre. Avec 1
+    // cœur, l'ordre du FASTQ d'origine est conservé et le tirage est reproductible.
+    // Le 2e cœur réservé au process (label process_low) sert à awk.
+    //
+    // LEÇON : la version affichée dans le rapport est lue dans le tag de l'image
+    // Docker, et non avec "chopper --version" comme pour les autres outils :
+    // Chopper 0.9.0 annonce "0.8.0" (numéro oublié par ses auteurs dans cette
+    // version). Exemple : ".../chopper:0.9.0--hdcf5f25_0" → "0.9.0".
     // ─────────────────────────────────────────────────────────────────────────
     script:
+    def image_tag = task.container.toString().replaceFirst(/@.*$/, '').tokenize(':').last()
+    def version   = image_tag.replaceFirst(/--.*$/, '')
     """
     set -euo pipefail
+
+    if [[ "${fastq}" == *.gz ]] && ! gzip -t "${fastq}" 2>/dev/null; then
+        echo "ERREUR : ${fastq} n'est pas une archive gzip valide (transfert incomplet ?)" >&2
+        exit 1
+    fi
 
     if [[ "${fastq}" == *.gz ]]; then
         n_bytes=\$( (gzip -cd "${fastq}" 2>/dev/null || true) | head -c 1 | wc -c)
@@ -71,7 +98,7 @@ process CHOPPER {
             --quality ${params.min_quality} \\
             --minlength ${params.min_length} \\
             --maxlength ${params.max_length} \\
-            --threads ${task.cpus} \\
+            --threads 1 \\
             --input "${fastq}" \\
             2> "${sample_id}_chopper.log" \\
             | awk 'NR % 4 == 1 { print \$1; next } { print }' \\
@@ -79,5 +106,7 @@ process CHOPPER {
     fi
 
     cat "${sample_id}_chopper.log" >&2
+
+    echo "Chopper: \\"${version}\\"" > versions.yml
     """
 }

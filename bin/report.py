@@ -5,6 +5,7 @@ report.py
 Génère le rapport HTML unique du pipeline ARN16StJo (style phyloreport) :
 
   - En-tête (logo HPSJ, date, version) et paramètres du run
+  - Traçabilité du basecalling (modèle, flow cell, run, dates)
   - Résumé par échantillon (reads bruts, après Chopper, hôte, analysés par EMU)
   - Contrôle qualité NanoStat avant / après Chopper (tableau + graphique)
   - Contrôle interne ZymoBIOMICS (reads et abondance par souche)
@@ -19,15 +20,18 @@ Internet, comme pour phyloreport).
 
 Fichiers lus dans --input-dir :
     {sample}_raw_nanostat.tsv, {sample}_filtered_nanostat.tsv   (NanoStat --tsv)
+    {sample}_basecalling.tsv                                    (BASECALLING_INFO)
     {sample}_host.tsv                                           (HOST_FILTER, optionnel)
     {sample}_subsample.tsv                                      (SUBSAMPLE)
     {sample}_rel-abundance.tsv                                  (EMU)
+    spike_in_counts.tsv                                         (SPIKE_IN, si contrôle interne)
+Avec --versions : versions.yml                                  (versions des outils)
 
 Usage :
     report.py --input-dir . --output rapport_16S.html --logo logo.webp \
         --version 0.3.0 --spike-name "Spike-in Control II (D6321)" \
         --spike-species "Truepera radiovictrix,Imtechella halotolerans,..." \
-        --param "Base EMU=/data/databases/emu_db/emu_db_mar2026" --tool "EMU=3.6.2"
+        --param "Base EMU=/data/databases/emu_db/emu_db_mar2026" --versions versions.yml
 """
 
 import argparse
@@ -84,20 +88,31 @@ def read_nanostat(path):
 
 
 def read_single_row_tsv(path):
-    with open(path, encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle, delimiter="\t"))
+    rows = read_rows_tsv(path)
     return rows[0] if rows else {}
+
+
+def read_rows_tsv(path):
+    with open(path, encoding="utf-8") as handle:
+        return list(csv.DictReader(handle, delimiter="\t"))
+
+
+def read_versions(path):
+    """versions.yml écrit par le pipeline : une ligne 'Outil: "version"' par outil."""
+    with open(path, encoding="utf-8") as handle:
+        pairs = [line.strip().partition(": ") for line in handle if line.strip()]
+    return [(tool, version.strip('"')) for tool, _, version in pairs]
 
 
 def read_emu(path, spike_species):
     """
     Table EMU {sample}_rel-abundance.tsv (avec "estimated counts").
     Renvoie les reads estimés par taxon (hors contrôle interne) pour chaque
-    rang, et les totaux utiles au résumé.
+    rang, et les totaux utiles au résumé. Le contrôle interne est seulement
+    écarté ici : ses reads et abondances sont calculés par spike_in_counts.py.
     """
     by_rank = {rank: {} for rank, _ in RANKS}
-    spike = {}
-    total = classified = 0.0
+    total = classified = bacteria = 0.0
     with open(path, encoding="utf-8") as handle:
         for row in csv.DictReader(handle, delimiter="\t"):
             try:
@@ -110,17 +125,16 @@ def read_emu(path, spike_species):
             classified += reads
             species = (row.get("species") or "").strip()
             if species in spike_species:
-                spike[species] = spike.get(species, 0.0) + reads
                 continue
+            bacteria += reads
             for rank, label in RANKS:
                 name = (row.get(rank) or "").strip() or "Non attribué ({})".format(label.lower())
                 by_rank[rank][name] = by_rank[rank].get(name, 0.0) + reads
     return {
         "by_rank": by_rank,
-        "spike": spike,
         "total": total,
         "classified": classified,
-        "bacteria": classified - sum(spike.values()),
+        "bacteria": bacteria,
     }
 
 
@@ -147,6 +161,12 @@ def fmt_pct(part, whole, digits=1):
 
 def esc(text):
     return html.escape(str(text))
+
+
+def fmt_date(iso):
+    """2026-06-03T20:00:35Z → 03/06/2026 20:00 (heure écrite dans le FASTQ, en général UTC)."""
+    match = re.match(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})", iso or "")
+    return "{2}/{1}/{0} {3}".format(*match.groups()) if match else '<span class="dash">—</span>'
 
 
 def section(title, icon_path, body):
@@ -204,7 +224,7 @@ def main():
     parser.add_argument("--min-reads", type=float, default=20, help="seuil d'affichage par défaut (reads)")
     parser.add_argument("--min-pct", type=float, default=1, help="seuil d'affichage par défaut (%%)")
     parser.add_argument("--param", action="append", default=[], help="'Nom=valeur' affiché dans les paramètres")
-    parser.add_argument("--tool", action="append", default=[], help="'Outil=version' affiché en pied de page")
+    parser.add_argument("--versions", help="versions.yml (lignes 'Outil: \"version\"') affiché en pied de page")
     args = parser.parse_args()
 
     spike_species = [s.strip() for s in args.spike_species.split(",") if s.strip()]
@@ -215,7 +235,38 @@ def main():
     sub = {s: read_single_row_tsv(p) for s, p in files_by_sample(args.input_dir, "_subsample.tsv").items()}
     emu = {s: read_emu(p, spike_species) for s, p in files_by_sample(args.input_dir, "_rel-abundance.tsv").items()}
 
+    basecalling = files_by_sample(args.input_dir, "_basecalling.tsv")
+
     samples = sorted(set(raw) | set(filt) | set(emu), key=natural_key)
+
+    # ── Traçabilité du basecalling ───────────────────────────────────────────
+    # Une ligne par origine (modèle, flow cell, run) : une seule pour un run
+    # homogène. Avec plusieurs origines, les échantillons de chacune sont listés.
+    origins = {}
+    for s, path in basecalling.items():
+        for row in read_rows_tsv(path):
+            if not int(row["reads"]):
+                continue
+            key = (row["basecall_model"], row["flow_cell"], row["run_id"])
+            origin = origins.setdefault(key, {"reads": 0, "samples": [], "first": "", "last": ""})
+            origin["reads"] += int(row["reads"])
+            origin["samples"].append(s)
+            if row["first_read"]:
+                origin["first"] = min(origin["first"] or row["first_read"], row["first_read"])
+                origin["last"] = max(origin["last"], row["last_read"])
+    missing = '<span class="dash">non renseigné</span>'
+    origin_rows = []
+    for key, origin in sorted(origins.items(), key=lambda item: -item[1]["reads"]):
+        names = sorted(origin["samples"], key=natural_key)
+        origin_rows.append([esc(value) if value else missing for value in key] + [
+            fmt_date(origin["first"]), fmt_date(origin["last"]), fmt_int(origin["reads"]),
+            fmt_int(len(names)) + (' <span class="sub">({})</span>'.format(esc(", ".join(names)))
+                                   if len(origins) > 1 else "")])
+    basecalling_html = table(
+        ["Modèle de basecalling", "Flow cell", "Run", "Premier read", "Dernier read", "Reads bruts", "Échantillons"],
+        origin_rows, numeric_from=5)
+    basecalling_html += ('<p class="note">Informations lues dans les en-têtes des FASTQ bruts (dates : heure écrite '
+                         "par le séquenceur, en général UTC). Détail par échantillon : basecalling_summary.tsv.</p>")
 
     # ── Résumé par échantillon ───────────────────────────────────────────────
     summary_rows = []
@@ -267,29 +318,39 @@ def main():
     qc_html = '<div id="qc_chart" class="chart"></div>' + qc_head
 
     # ── Contrôle interne ─────────────────────────────────────────────────────
+    # Chiffres repris tels quels de spike_in_counts.tsv (process SPIKE_IN) : un
+    # seul calcul, donc les mêmes valeurs dans le tableau publié et le rapport.
     if spike_species:
+        counts = {(row["sample"], row["species"]): row
+                  for row in read_rows_tsv(os.path.join(args.input_dir, "spike_in_counts.tsv"))}
         spike_rows = []
         for s in samples:
-            e = emu.get(s)
             row = [esc(s)]
             for sp in spike_species:
-                if e is None:
+                count = counts.get((s, sp))
+                if count is None:
                     row.append('<span class="dash">—</span>')
                     continue
-                reads = e["spike"].get(sp, 0.0)
-                row.append(fmt_int(reads) + ' <span class="sub">(' + fmt_pct(reads, e["classified"], 2) + ")</span>")
+                # Sans aucun read classé, un pourcentage n'a pas de sens : « — »
+                has_classified = s in emu and emu[s]["classified"] > 0
+                pct = fmt_float(float(count["pct_classified"]), 2) + " %" if has_classified else fmt_float(None)
+                row.append(fmt_int(float(count["estimated_reads"])) + ' <span class="sub">(' + pct + ")</span>")
             spike_rows.append(row)
         spike_html = ('<p class="lead">{}</p>'.format(esc(args.spike_name))
                       + table(["Échantillon"] + ['<i>{}</i>'.format(esc(sp)) for sp in spike_species], spike_rows)
                       + '<p class="note">Reads estimés par EMU (abondance en % des reads classés). '
+                        "Valeurs de spike_in_counts.tsv. "
                         "Le contrôle interne est retiré des graphiques et tableaux d'abondance.</p>")
     else:
         spike_html = '<p class="lead">Aucun contrôle interne déclaré pour ce run.</p>'
 
     # ── Données des abondances pour le graphique interactif ─────────────────
-    abundance = {"samples": samples, "totals": {}, "classified": {}, "ranks": {}, "order": {},
+    # "analysed" = tous les reads analysés par EMU, classés ou non : sert
+    # seulement à montrer la part non classée, pas à calculer les abondances.
+    abundance = {"samples": samples, "analysed": {}, "totals": {}, "classified": {}, "ranks": {}, "order": {},
                  "minReads": args.min_reads, "minPct": args.min_pct}
     for s in samples:
+        abundance["analysed"][s] = round(emu[s]["total"], 3) if s in emu else 0
         abundance["totals"][s] = round(emu[s]["bacteria"], 3) if s in emu else 0
         abundance["classified"][s] = round(emu[s]["classified"], 3) if s in emu else 0
     for rank, _ in RANKS:
@@ -318,9 +379,13 @@ def main():
     for item in args.param:
         key, _, value = item.partition("=")
         params_rows.append("<tr><th>{}</th><td>{}</td></tr>".format(esc(key), esc(value)))
+    # Seuils par défaut du run : ceux d'une vue modifiée sont écrits au-dessus
+    # du graphique d'abondance (fonction compute() du gabarit).
+    params_rows.append("<tr><th>Seuils d'affichage par défaut</th><td>≥ {} reads et ≥ {} %</td></tr>".format(
+        "{:g}".format(args.min_reads).replace(".", ","), "{:g}".format(args.min_pct).replace(".", ",")))
     params_html = '<table class="kv">{}</table>'.format("".join(params_rows))
     tools_html = "".join('<span class="soft-tag">{} {}</span>'.format(esc(k), esc(v))
-                         for k, _, v in (t.partition("=") for t in args.tool))
+                         for k, v in (read_versions(args.versions) if args.versions else []))
 
     logo_html = ""
     if args.logo and os.path.exists(args.logo):
@@ -349,6 +414,7 @@ def main():
         "%%PCT_FILT%%": fmt_pct(total_filt, total_raw),
         "%%TOTAL_EMU%%": fmt_int(total_emu),
         "%%PARAMS%%": section("Paramètres du run", ICON_GEAR, params_html),
+        "%%BASECALLING%%": section("Traçabilité du basecalling", ICON_CHECK, basecalling_html),
         "%%SUMMARY%%": section("Résumé par échantillon", ICON_LIST, summary_html),
         "%%QC%%": section("Contrôle qualité des reads (NanoStat)", ICON_CHECK, qc_html),
         "%%SPIKE%%": section("Contrôle interne", ICON_VIAL, spike_html),
@@ -457,6 +523,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     </div>
 
     %%PARAMS%%
+    %%BASECALLING%%
     %%SUMMARY%%
     %%QC%%
     %%SPIKE%%
@@ -492,7 +559,8 @@ TEMPLATE = r"""<!DOCTYPE html>
                 minimum <b>et</b> l'abondance minimale ; les autres sont regroupés dans « Sous les seuils ».
                 Au-delà des 8 taxons colorés, les taxons au-dessus des seuils sont regroupés dans « Autres taxons »
                 (détail au survol et dans le tableau). Abondances en % des reads classés par EMU, contrôle
-                interne exclu.</p>
+                interne exclu : le bandeau du haut donne, pour chaque échantillon, la part des reads
+                analysés qui a pu être classée (partie hachurée : reads non classés).</p>
             <div class="table-wrap" id="abundance_table"></div>
         </div>
     </div>
@@ -518,11 +586,25 @@ const PLOT_CONFIG = {displaylogo: false, responsive: true,
                      modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"]};
 const FONT = {family: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', size: 12, color: "#2c3e50"};
 
+const UNCLASSIFIED_COLOR = "#e4e6ea", CLASSIFIED_COLOR = "#5d7186";
+
 const fmtInt = v => Math.round(v).toLocaleString("fr-FR");
 const fmtPct = v => v.toLocaleString("fr-FR", {minimumFractionDigits: 1, maximumFractionDigits: 1}) + " %";
 const escHtml = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 
 // ── Graphique QC : reads avant / après Chopper (échelle log) ────────────────
+// Une échelle log ne peut pas dessiner 0 : sans rien faire, un échantillon à
+// 0 read disparaît du graphique. On écrit donc « 0 read » au pied de l'axe : au
+// centre si le barcode était déjà vide, sinon à la place de la barre « Après
+// Chopper » manquante (±0,19 = centre de chaque barre d'une paire).
+const QC_FLOOR = Math.log10(0.7);   // bas de l'axe, juste sous 1 read
+const QC_TOP = Math.log10(Math.max(10, ...QC.raw.concat(QC.filtered).filter(v => v !== null)) * 1.5);
+const zeroMarks = QC.samples.flatMap((s, i) => {
+    const empty = QC.raw[i] === 0;
+    if (!empty && QC.filtered[i] !== 0) return [];
+    return [{x: i + (empty ? 0 : 0.19), y: QC_FLOOR, xref: "x", yref: "y", text: "× 0 read", textangle: -90,
+             showarrow: false, yanchor: "bottom", font: {size: 11, color: empty ? "#52514e" : PALETTE[1]}}];
+});
 Plotly.newPlot("qc_chart", [
     {type: "bar", name: "Avant Chopper", x: QC.samples, y: QC.raw, marker: {color: PALETTE[0], line: {color: "white", width: 1}},
      hovertemplate: "%{x}<br>Avant Chopper : %{y:,} reads<extra></extra>"},
@@ -532,9 +614,11 @@ Plotly.newPlot("qc_chart", [
     barmode: "group", bargap: 0.25, bargroupgap: 0.08, font: FONT, height: 380,
     margin: {t: 30, r: 10, b: 90, l: 70}, plot_bgcolor: "white", paper_bgcolor: "white",
     legend: {orientation: "h", x: 0, y: 1.12},
-    yaxis: {type: "log", dtick: 1, exponentformat: "none", tickformat: ",d",
+    annotations: zeroMarks,
+    yaxis: {type: "log", dtick: 1, range: [QC_FLOOR, QC_TOP], exponentformat: "none", tickformat: ",d",
             title: {text: "Reads (échelle log)"}, gridcolor: "#ecf0f1", zeroline: false},
-    xaxis: {tickangle: -45, automargin: true},
+    xaxis: {type: "category", categoryorder: "array", categoryarray: QC.samples,
+            range: [-0.5, QC.samples.length - 0.5], tickangle: -45, automargin: true},
     separators: ", "
 }, PLOT_CONFIG);
 
@@ -617,12 +701,52 @@ function compute() {
         hovertemplate: "%{x}<br><b>Sous les seuils</b> : %{y:.1f} % (%{text})<extra></extra>"
     });
 
+    // Bandeau au-dessus des barres : part des reads classés par EMU. Les barres
+    // d'abondance vont toujours jusqu'à 100 % des reads CLASSÉS ; sans ce
+    // bandeau, un échantillon presque entièrement non classé paraîtrait
+    // parfaitement résolu. Il ne change pas le calcul des abondances.
+    const classifiedPct = AB.samples.map(s => AB.analysed[s] ? 100 * AB.classified[s] / AB.analysed[s] : null);
+    const readsText = AB.samples.map(s => fmtInt(AB.classified[s]) + " reads classés sur " + fmtInt(AB.analysed[s]) + " analysés");
+    data.push({
+        type: "bar", x: AB.samples, y: classifiedPct, yaxis: "y2", showlegend: false,
+        text: readsText, textposition: "none", marker: {color: CLASSIFIED_COLOR, line: {color: "white", width: 1}},
+        hovertemplate: "%{x}<br><b>Reads classés</b> : %{y:.1f} %<br>%{text}<extra></extra>"
+    }, {
+        type: "bar", x: AB.samples, y: classifiedPct.map(v => v === null ? null : 100 - v), yaxis: "y2", showlegend: false,
+        text: readsText, textposition: "none",
+        marker: {color: UNCLASSIFIED_COLOR, line: {color: "white", width: 1}, pattern: {shape: "/", size: 6, fgcolor: "#b4b9c1"}},
+        hovertemplate: "%{x}<br><b>Reads non classés</b> : %{y:.1f} %<br>%{text}<extra></extra>"
+    });
+    const manySamples = AB.samples.length > 16;
+    // Au-delà de 16 échantillons : nombre entier, écrit verticalement (la valeur
+    // exacte est au survol). Jamais « 0 » ni « 100 » pour une valeur entre les deux.
+    const shortPct = v => String(v > 0 && v < 100 ? Math.min(99, Math.max(1, Math.round(v))) : v) + " %";
+    const classifiedLabels = classifiedPct.map((v, i) => ({
+        x: i, y: 100, xref: "x", yref: "y2", showarrow: false, yanchor: "bottom",
+        text: v === null ? "0 read" : manySamples ? shortPct(v) : fmtPct(v),
+        textangle: manySamples ? -90 : 0, font: {size: manySamples ? 9 : 11, color: "#52514e"}
+    }));
+
+    // Seuils appliqués à cette vue, écrits dans la figure elle-même : ils
+    // restent lisibles sur une impression ou une image exportée.
+    const thresholds = (reads, pct) => "≥ " + reads.toLocaleString("fr-FR") + " reads et ≥ " + pct.toLocaleString("fr-FR") + " %";
+    const isDefault = minReads === AB.minReads && minPct === AB.minPct;
+    const title = "Rang : " + rankSel.selectedOptions[0].text.toLowerCase() + " · Seuils d'affichage : <b>" +
+        thresholds(minReads, minPct) + "</b> " +
+        (isDefault ? "(par défaut)" : "(modifiés ; par défaut : " + thresholds(AB.minReads, AB.minPct) + ")");
+
     Plotly.react("abundance_chart", data, {
-        barmode: "stack", bargap: 0.25, font: FONT, height: 460,
-        margin: {t: 10, r: 10, b: 90, l: 60}, plot_bgcolor: "white", paper_bgcolor: "white",
+        barmode: "stack", bargap: 0.25, font: FONT, height: 560,
+        title: {text: title, x: 0, xref: "container", xanchor: "left", y: 0.985, yanchor: "top", font: {size: 13}},
+        annotations: classifiedLabels,
+        margin: {t: manySamples ? 95 : 65, r: 10, b: 90, l: 70}, plot_bgcolor: "white", paper_bgcolor: "white",
         legend: {orientation: "v", x: 1.01, y: 1, font: {size: 11}},
-        yaxis: {title: {text: "Abondance relative (%)"}, range: [0, 100], gridcolor: "#ecf0f1", zeroline: false},
-        xaxis: {tickangle: -45, automargin: true},
+        yaxis: {title: {text: "Abondance (% des reads classés)"}, domain: [0, 0.82], range: [0, 100],
+                gridcolor: "#ecf0f1", zeroline: false},
+        yaxis2: {title: {text: "Reads<br>classés (%)"}, domain: [0.87, 1], range: [0, 100], tickvals: [0, 100],
+                 gridcolor: "#ecf0f1", zeroline: false},
+        xaxis: {type: "category", categoryorder: "array", categoryarray: AB.samples,
+                range: [-0.5, AB.samples.length - 0.5], anchor: "y", tickangle: -45, automargin: true},
         separators: ", "
     }, PLOT_CONFIG);
 
@@ -656,7 +780,9 @@ function renderTable(rows, rank, colorOf) {
 // Export CSV : séparateur « ; » et virgule décimale (Excel en français)
 document.getElementById("csvBtn").addEventListener("click", () => {
     const num = (v, d) => v === null ? "" : v.toFixed(d).replace(".", ",");
-    const quote = s => '"' + String(s).replace(/"/g, '""') + '"';
+    // Un texte commençant par = + - @ serait pris pour une formule par Excel :
+    // une apostrophe placée devant le fait lire comme du texte.
+    const quote = s => '"' + String(s).replace(/^[=+@-]/, "'$&").replace(/"/g, '""') + '"';
     const lines = ["Echantillon;Rang;Taxon;Reads estimes;Abondance (%)"];
     currentRows.forEach(r => lines.push([quote(r.sample), rankSel.value, quote(r.taxon), num(r.reads, 1), num(r.pct, 2)].join(";")));
     const blob = new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"});

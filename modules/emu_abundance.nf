@@ -26,7 +26,7 @@ process EMU_ABUNDANCE {
     tag "${sample_id}"
     label 'process_emu'
 
-    publishDir "${params.resultsdir}/emu/per_sample", mode: 'copy'
+    publishDir "${params.resultsdir}/emu/per_sample", mode: 'copy', pattern: "*.{tsv,log,fastq.gz}"
 
     input:
     tuple val(sample_id), path(reads)
@@ -37,6 +37,7 @@ process EMU_ABUNDANCE {
     path "${sample_id}_read-assignment-distributions.tsv",       emit: assignments, optional: true
     path "${sample_id}_*.fastq.gz",                              emit: unclassified, optional: true
     path "${sample_id}_emu.log",                                 emit: log
+    path "versions.yml",                                         emit: version
 
     // ─────────────────────────────────────────────────────────────────────────
     // LEÇON : EMU s'arrête en erreur ("0 reads mapped") si aucun read ne
@@ -44,6 +45,9 @@ process EMU_ABUNDANCE {
     // pas bloquer tout le run, on écrit dans ce cas une table au même format
     // qu'EMU, où tous les reads sont "unmapped" (script bin/emu_empty_table.py).
     // Toute autre erreur d'EMU arrête bien le process.
+    //
+    // versions.yml : version annoncée par le programme qui vient de tourner. Ces
+    // petits fichiers sont réunis en un seul par main.nf (results/versions.yml).
     // ─────────────────────────────────────────────────────────────────────────
     script:
     def opt_assign       = params.emu_keep_read_assignments ? '--keep-read-assignments' : ''
@@ -92,5 +96,7 @@ process EMU_ABUNDANCE {
     # Table complémentaire produite par EMU seulement si --min-abundance dépasse
     # son seuil adaptatif : on ne garde que la table principale.
     rm -f "${sample_id}"_rel-abundance-threshold-*.tsv
+
+    echo "EMU: \\"\$(emu --version | awk '{ sub(/^v/, "", \$NF); print \$NF }')\\"" > versions.yml
     """
 }

@@ -22,6 +22,10 @@ process HOST_INDEX_CLEANUP {
     // LEÇON : le second input (`all_done`) ne sert qu'à attendre : il reçoit la
     // liste de tous les résultats de HOST_FILTER (via .collect()), qui n'est
     // émise qu'une fois le dernier échantillon aligné.
+    //
+    // LEÇON : delete() renvoie false si la suppression échoue, sans lever
+    // d'erreur : on le teste pour ne pas annoncer une suppression qui n'a pas
+    // eu lieu (simple avertissement, le run continue).
     // ─────────────────────────────────────────────────────────────────────────
     input:
     val index
@@ -30,6 +34,9 @@ process HOST_INDEX_CLEANUP {
     exec:
     def index_file = index.toRealPath()
     def size_gb = String.format('%.1f', index_file.size() / 1e9)
-    index_file.delete()
-    log.info "Index du génome hôte supprimé (${size_gb} Go) : ${index_file}"
+    if (index_file.delete()) {
+        log.info "Index du génome hôte supprimé (${size_gb} Go) : ${index_file}"
+    } else {
+        log.warn "Index du génome hôte NON supprimé (${size_gb} Go encore occupés) : ${index_file}"
+    }
 }

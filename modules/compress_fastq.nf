@@ -21,20 +21,32 @@ process COMPRESS_FASTQ {
     label 'process_compress'
 
     // LEÇON : mode 'move' déplace le fichier vers results/ au lieu de le
-    // copier : il n'existe pas en double. Possible car aucune étape suivante
-    // ne lit ce fichier.
-    publishDir "${params.resultsdir}/host_removed", mode: 'move'
+    // copier : il n'existe jamais en double sur le disque.
+    //
+    // ATTENTION : la sortie "fastq_gz" ne doit être LUE par aucun process. Une
+    // fois déplacé, le fichier n'est plus dans work/ et l'étape qui le lirait
+    // échouerait avec une erreur « fichier introuvable » difficile à comprendre.
+    // main.nf s'en sert uniquement comme signal de fin (.join() avant
+    // CLEANUP_NOHOST, qui ne garde que le chemin du FASTQ non compressé).
+    // Pour lire ce .gz dans une future étape, passer d'abord en mode 'copy'.
+    publishDir "${params.resultsdir}/host_removed", mode: 'move', pattern: "*.gz"
 
     input:
     tuple val(sample_id), path(fastq)
 
     output:
     tuple val(sample_id), path("${fastq}.gz"), emit: fastq_gz
+    path "versions.yml",                       emit: version
 
     // LEÇON : -c écrit sur la sortie standard : le FASTQ d'entrée (un lien vers
     // le fichier de l'étape précédente) n'est ni modifié ni supprimé.
+    //
+    // versions.yml : version annoncée par le programme qui vient de tourner. Ces
+    // petits fichiers sont réunis en un seul par main.nf (results/versions.yml).
     script:
     """
     pigz -p ${task.cpus} -c "${fastq}" > "${fastq}.gz"
+
+    echo "pigz: \\"\$(pigz --version 2>&1 | awk '{ print \$NF }')\\"" > versions.yml
     """
 }
