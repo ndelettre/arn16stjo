@@ -258,6 +258,8 @@ workflow {
                 .join(HOST_FILTER.out.stats)
                 .map { sample_id, reads, _nanostat, _host -> tuple(sample_id, reads) }
         )
+        // COMPRESS_FASTQ.out.fastq_gz ne sert ici que de signal de fin : ce .gz est
+        // déplacé vers results/ et ne doit être lu par aucun process (voir le module).
         CLEANUP_NOHOST(
             HOST_FILTER.out.reads
                 .join(COMPRESS_FASTQ.out.fastq_gz)

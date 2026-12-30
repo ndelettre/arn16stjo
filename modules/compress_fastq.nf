@@ -21,8 +21,14 @@ process COMPRESS_FASTQ {
     label 'process_compress'
 
     // LEÇON : mode 'move' déplace le fichier vers results/ au lieu de le
-    // copier : il n'existe pas en double. Possible car aucune étape suivante
-    // ne lit ce fichier.
+    // copier : il n'existe jamais en double sur le disque.
+    //
+    // ATTENTION : la sortie "fastq_gz" ne doit être LUE par aucun process. Une
+    // fois déplacé, le fichier n'est plus dans work/ et l'étape qui le lirait
+    // échouerait avec une erreur « fichier introuvable » difficile à comprendre.
+    // main.nf s'en sert uniquement comme signal de fin (.join() avant
+    // CLEANUP_NOHOST, qui ne garde que le chemin du FASTQ non compressé).
+    // Pour lire ce .gz dans une future étape, passer d'abord en mode 'copy'.
     publishDir "${params.resultsdir}/host_removed", mode: 'move', pattern: "*.gz"
 
     input:
