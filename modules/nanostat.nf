@@ -19,7 +19,7 @@ process NANOSTAT {
     tag "${sample_id} (${stage})"
     label 'process_mono'
 
-    publishDir "${params.resultsdir}/nanostat", mode: 'copy'
+    publishDir "${params.resultsdir}/nanostat", mode: 'copy', pattern: "*.tsv"
 
     input:
     tuple val(sample_id), path(fastq)
@@ -27,6 +27,7 @@ process NANOSTAT {
 
     output:
     tuple val(sample_id), path("${sample_id}_${stage}_nanostat.tsv"), emit: stats
+    path "versions.yml",                                              emit: version
 
     // ─────────────────────────────────────────────────────────────────────────
     // LEÇON : NanoStat plante ("No reads found in input") sur un FASTQ vide,
@@ -42,6 +43,9 @@ process NANOSTAT {
     // illisible passerait pour un FASTQ vide. On teste donc d'abord l'archive
     // entière (gzip -t) ; si elle est corrompue ou tronquée, le process échoue
     // (même contrôle que dans CHOPPER).
+    //
+    // versions.yml : version annoncée par le programme qui vient de tourner. Ces
+    // petits fichiers sont réunis en un seul par main.nf (results/versions.yml).
     // ─────────────────────────────────────────────────────────────────────────
     script:
     def out = "${sample_id}_${stage}_nanostat.tsv"
@@ -73,5 +77,7 @@ process NANOSTAT {
             --name "${out}" \\
             --threads ${task.cpus}
     fi
+
+    echo "NanoStat: \\"\$(NanoStat --version | awk '{ print \$NF }')\\"" > versions.yml
     """
 }

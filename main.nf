@@ -199,6 +199,7 @@ workflow {
         // alimenter plusieurs process (ici COMPRESS_FASTQ et SUBSAMPLE).
         COMPRESS_FASTQ(HOST_FILTER.out.reads)
         ch_host_stats  = HOST_FILTER.out.stats.map { _sample_id, stats -> stats }
+        ch_host_versions = HOST_FILTER.out.version.mix(COMPRESS_FASTQ.out.version)
 
         if (!host_reference.endsWith('.mmi')) {
             HOST_INDEX_CLEANUP(ch_host_index, HOST_FILTER.out.stats.collect())
@@ -213,6 +214,7 @@ workflow {
         log.warn "Aucun génome hôte (--host_reference) : les reads de l'hôte ne sont ni comptés ni retirés."
         ch_reads_emu  = CHOPPER.out.reads
         ch_host_stats = channel.empty()
+        ch_host_versions = channel.empty()
     }
 
     // ── Sous-échantillonnage avant EMU ────────────────────────────────────────
@@ -272,6 +274,19 @@ workflow {
         SPIKE_IN(ch_abundance_tables, spike_in.name, spike_in.species.join(','))
     }
 
+    // ── Versions des outils ───────────────────────────────────────────────────
+    // Chaque process renvoie la version de l'outil qu'il vient d'utiliser : le
+    // rapport n'affiche que des outils qui ont réellement tourné, sans liste à
+    // tenir à jour à la main quand une image change.
+    // LEÇON : un outil tourne une fois par échantillon ; .unique() ne garde
+    // qu'une ligne par outil (et en garderait deux si les versions différaient).
+    ch_versions = NANOSTAT_RAW.out.version
+        .mix(NANOSTAT_FILTERED.out.version, CHOPPER.out.version, ch_host_versions, EMU_ABUNDANCE.out.version)
+        .map { versions -> versions.text.trim() }
+        .mix(channel.of("Nextflow: \"${nextflow.version}\"".toString()))
+        .unique()
+        .collectFile(name: 'versions.yml', newLine: true, sort: true, storeDir: params.resultsdir)
+
     // ── Rapport HTML ──────────────────────────────────────────────────────────
     // LEÇON : .mix() fusionne les fichiers de résultats de toutes les étapes,
     // .collect() attend qu'ils soient tous produits : le rapport est généré
@@ -285,6 +300,7 @@ workflow {
 
     REPORT(
         ch_report_files,
+        ch_versions,
         file("${projectDir}/assets/logo_hpsj.webp", checkIfExists: true),
         spike_in ? spike_in.name : '',
         spike_in ? spike_in.species.join(',') : ''

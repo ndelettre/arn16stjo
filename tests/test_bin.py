@@ -201,6 +201,12 @@ class ReportTest(ScriptTest):
         page, _ = self.report("--param", "Dossier FASTQ=/data/<run>")
         self.assertIn("/data/&lt;run&gt;", page)
 
+    def test_versions_des_outils(self):
+        versions = self.write("versions.yml", 'EMU: "3.6.2"\nminimap2 (hôte): "2.31-r1302"\n')
+        page, _ = self.report("--versions", versions)
+        self.assertIn('<span class="soft-tag">EMU 3.6.2</span>', page)
+        self.assertIn('<span class="soft-tag">minimap2 (hôte) 2.31-r1302</span>', page)
+
     def test_gabarit_entierement_rempli(self):
         self.assertNotIn("%%", self.report()[0])
 

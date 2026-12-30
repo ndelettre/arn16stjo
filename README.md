@@ -144,6 +144,7 @@ results/
         ├── {échantillon}_emu.log
         ├── {échantillon}_read-assignment-distributions.tsv   # option
         └── {échantillon}_{unmapped,unclassified_mapped,filtered_mapped}.fastq.gz  # option
+results/versions.yml                            # versions des outils qui ont tourné
 output/
 ├── rapport_16S.html                            # rapport du run (voir ci-dessous)
 ├── pipeline_report.html                        # ressources utilisées par tâche

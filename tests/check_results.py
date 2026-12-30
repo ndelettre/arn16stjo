@@ -94,6 +94,12 @@ def main():
     unclassified = sum(float(r["estimated counts"]) for r in rows if not r["species"])
     check("environ 90 % de reads non classés dans barcode02", 0.85 < unclassified / analysed["barcode02"] < 0.95, True)
 
+    # Outils attendus dans versions.yml, chacun avec un numéro de version
+    tools = {"Chopper", "EMU", "NanoStat", "Nextflow"} | ({"minimap2 (hôte)", "pigz"} if args.host else set())
+    with open(results("versions.yml"), encoding="utf-8") as handle:
+        versions = dict(line.strip().split(": ") for line in handle)
+    check("versions des outils", {tool for tool, v in versions.items() if v.strip('"')[:1].isdigit()}, tools)
+
     check("rapport_16S.html produit", os.path.getsize(os.path.join(args.output, "rapport_16S.html")) > 10000, True)
 
 

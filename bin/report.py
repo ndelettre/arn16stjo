@@ -22,12 +22,13 @@ Fichiers lus dans --input-dir :
     {sample}_host.tsv                                           (HOST_FILTER, optionnel)
     {sample}_subsample.tsv                                      (SUBSAMPLE)
     {sample}_rel-abundance.tsv                                  (EMU)
+Avec --versions : versions.yml                                  (versions des outils)
 
 Usage :
     report.py --input-dir . --output rapport_16S.html --logo logo.webp \
         --version 0.3.0 --spike-name "Spike-in Control II (D6321)" \
         --spike-species "Truepera radiovictrix,Imtechella halotolerans,..." \
-        --param "Base EMU=/data/databases/emu_db/emu_db_mar2026" --tool "EMU=3.6.2"
+        --param "Base EMU=/data/databases/emu_db/emu_db_mar2026" --versions versions.yml
 """
 
 import argparse
@@ -87,6 +88,13 @@ def read_single_row_tsv(path):
     with open(path, encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle, delimiter="\t"))
     return rows[0] if rows else {}
+
+
+def read_versions(path):
+    """versions.yml écrit par le pipeline : une ligne 'Outil: "version"' par outil."""
+    with open(path, encoding="utf-8") as handle:
+        pairs = [line.strip().partition(": ") for line in handle if line.strip()]
+    return [(tool, version.strip('"')) for tool, _, version in pairs]
 
 
 def read_emu(path, spike_species):
@@ -204,7 +212,7 @@ def main():
     parser.add_argument("--min-reads", type=float, default=20, help="seuil d'affichage par défaut (reads)")
     parser.add_argument("--min-pct", type=float, default=1, help="seuil d'affichage par défaut (%%)")
     parser.add_argument("--param", action="append", default=[], help="'Nom=valeur' affiché dans les paramètres")
-    parser.add_argument("--tool", action="append", default=[], help="'Outil=version' affiché en pied de page")
+    parser.add_argument("--versions", help="versions.yml (lignes 'Outil: \"version\"') affiché en pied de page")
     args = parser.parse_args()
 
     spike_species = [s.strip() for s in args.spike_species.split(",") if s.strip()]
@@ -327,7 +335,7 @@ def main():
         "{:g}".format(args.min_reads).replace(".", ","), "{:g}".format(args.min_pct).replace(".", ",")))
     params_html = '<table class="kv">{}</table>'.format("".join(params_rows))
     tools_html = "".join('<span class="soft-tag">{} {}</span>'.format(esc(k), esc(v))
-                         for k, _, v in (t.partition("=") for t in args.tool))
+                         for k, v in (read_versions(args.versions) if args.versions else []))
 
     logo_html = ""
     if args.logo and os.path.exists(args.logo):

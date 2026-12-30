@@ -32,6 +32,7 @@ process HOST_FILTER {
     output:
     tuple val(sample_id), path("${sample_id}_nohost.fastq"),    emit: reads
     tuple val(sample_id), path("${sample_id}_host.tsv"),        emit: stats
+    path "versions.yml",                                        emit: version
 
     // ─────────────────────────────────────────────────────────────────────────
     // LEÇON : colonnes PAF utilisées : $1 = nom du read, $2 = longueur du read,
@@ -41,6 +42,9 @@ process HOST_FILTER {
     // dans le bloc BEGIN avec getline. On n'utilise pas l'astuce classique
     // "NR == FNR" car elle se trompe quand le premier fichier est vide
     // (échantillon sans aucun read hôte).
+    //
+    // versions.yml : version annoncée par le programme qui vient de tourner. Ces
+    // petits fichiers sont réunis en un seul par main.nf (results/versions.yml).
     // ─────────────────────────────────────────────────────────────────────────
     script:
     """
@@ -63,5 +67,7 @@ process HOST_FILTER {
       ' "${fastq}" > "${sample_id}_nohost.fastq"
 
     cat "${sample_id}_host.tsv" >&2
+
+    echo "minimap2 (hôte): \\"\$(minimap2 --version)\\"" > versions.yml
     """
 }

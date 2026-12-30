@@ -33,6 +33,7 @@ process CHOPPER {
     output:
     tuple val(sample_id), path("${sample_id}_filtered.fastq"),    emit: reads
     tuple val(sample_id), path("${sample_id}_chopper.log"),       emit: log
+    path "versions.yml",                                          emit: version
 
     // ─────────────────────────────────────────────────────────────────────────
     // LEÇON : Chopper lit directement les .fastq et .fastq.gz (option -i)
@@ -59,8 +60,15 @@ process CHOPPER {
     // On teste donc d'abord l'archive entière (gzip -t), pour distinguer trois
     // états : illisible → erreur ; valide mais vide → 0 read ; valide → Chopper.
     // Un .gz de 0 octet n'est pas une archive valide (transfert interrompu).
+    //
+    // LEÇON : la version affichée dans le rapport est lue dans le tag de l'image
+    // Docker, et non avec "chopper --version" comme pour les autres outils :
+    // Chopper 0.9.0 annonce "0.8.0" (numéro oublié par ses auteurs dans cette
+    // version). Exemple : ".../chopper:0.9.0--hdcf5f25_0" → "0.9.0".
     // ─────────────────────────────────────────────────────────────────────────
     script:
+    def image_tag = task.container.toString().replaceFirst(/@.*$/, '').tokenize(':').last()
+    def version   = image_tag.replaceFirst(/--.*$/, '')
     """
     set -euo pipefail
 
@@ -91,5 +99,7 @@ process CHOPPER {
     fi
 
     cat "${sample_id}_chopper.log" >&2
+
+    echo "Chopper: \\"${version}\\"" > versions.yml
     """
 }
