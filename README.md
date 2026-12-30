@@ -181,7 +181,7 @@ Un seul fichier, au style du rapport phyloreport (logo HPSJ), à ouvrir dans un 
 - **Paramètres du run**, avec la limite de détection d'EMU et les seuils par défaut ;
 - **Résumé par échantillon** : reads bruts, après Chopper, reads hôte (nombre et %), sans l'hôte, analysés et classés par EMU ;
 - **Contrôle qualité (NanoStat)** avant / après Chopper : graphique des reads (échelle log ; « 0 read » est écrit en toutes lettres) et tableau (reads, Mb, longueur médiane, Q médian, N50) ;
-- **Abondances relatives (EMU)** de tous les échantillons : barres empilées horizontales, avec la **part des reads analysés qui a pu être classée** au bout de chaque barre (les barres vont toujours jusqu'à 100 % des reads *classés*), et tableau détaillé. Les 8 taxons les plus abondants ont chacun leur couleur, les autres sont regroupés dans « Autres taxons » (détail au survol).
+- **Abondances relatives (EMU)** de tous les échantillons : barres empilées, une colonne par échantillon, avec la **part des reads analysés qui a pu être classée** au-dessus de chaque barre (les barres vont toujours jusqu'à 100 % des reads *classés*), et tableau détaillé. Les 8 taxons les plus abondants ont chacun leur couleur, les autres sont regroupés dans « Autres taxons » (détail au survol).
 
 **Cadre de résultats** : on choisit l'échantillon dans la liste (ou en cliquant sur son nom dans une rubrique), et le cadre affiche :
 - le parcours des reads, des reads bruts aux reads classés ;

@@ -347,23 +347,27 @@ TEMPLATE = r"""<!DOCTYPE html>
     .link:hover { text-decoration: underline; }
     .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 0.75rem; font-size: 13px; }
     .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-    .plot { display: grid; grid-template-columns: minmax(90px, max-content) minmax(0, 1fr); column-gap: 14px; font-size: 13px; align-items: center; margin-bottom: 1.25rem; }
-    .plot.stack { grid-template-columns: minmax(90px, max-content) minmax(0, 1fr) max-content; }
-    .plot .head { color: #66727f; font-size: 12px; padding-bottom: 4px; }
-    .plot .val { text-align: right; font-variant-numeric: tabular-nums; }
-    .plot .lane { position: relative; padding: 4px 0; }
-    .plot .lane::before { content: ""; position: absolute; inset: 0; background-image: var(--grid); }
-    .lane .one { position: relative; height: 8px; border-radius: 0 3px 3px 0; margin-bottom: 1px; }
-    .lane .zero-mark { position: relative; font-size: 11px; line-height: 9px; color: #52606d; padding-left: 3px; }
-    .axis { position: relative; height: 18px; font-size: 11px; color: #66727f; }
-    .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-    .axis span:first-child { transform: none; }
-    .axis span:last-child { transform: translateX(-100%); }
-    .segs { display: flex; gap: 2px; height: 16px; margin: 4px 0; }
-    .segs div { min-width: 1px; }
-    .segs div:last-child { border-radius: 0 4px 4px 0; }
-    .segs div:hover, .lane .one:hover { filter: brightness(0.88); }
-    .segs.void { background: none; color: #52606d; font-size: 12px; align-items: center; }
+    /* Graphiques à barres verticales : axe à gauche, une colonne par échantillon.
+       --n = nombre d'échantillons, --foot = hauteur des noms inclinés */
+    .vplot { --left: max(62px, var(--foot)); min-width: calc(var(--n) * 34px + var(--left)); padding-left: var(--left); margin-bottom: 1rem; }
+    .vplot .unit { color: #66727f; font-size: 12px; margin: 0 0 12px calc(-1 * var(--left)); }
+    .vrow { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); position: relative; }
+    .varea { height: 340px; border-bottom: 1px solid #aab2bd; }
+    .tick { position: absolute; left: 0; right: 0; border-top: 1px solid #e3e6eb; }
+    .tick span { position: absolute; right: calc(100% + 8px); top: -8px; font-size: 11px; color: #66727f; white-space: nowrap; }
+    .tick.base { border: none; }
+    .vcol { position: relative; height: 340px; display: flex; justify-content: center; align-items: flex-end; gap: 1px; }
+    .vcol .one { width: 34%; max-width: 18px; border-radius: 3px 3px 0 0; }
+    .vcol .word { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; color: #52606d; padding-top: 4px; white-space: nowrap; }
+    .segs { width: 70%; max-width: 44px; height: 100%; display: flex; flex-direction: column-reverse; gap: 2px; }
+    .segs div { min-height: 1px; }
+    .segs div:last-child { border-radius: 3px 3px 0 0; }
+    .segs div:hover, .vcol .one:hover { filter: brightness(0.88); }
+    .vtop { font-size: 11px; font-variant-numeric: tabular-nums; min-height: 28px; align-items: end; margin-bottom: 12px; text-align: center; }
+    .vtop .rowname { position: absolute; right: calc(100% + 8px); bottom: 0; line-height: 1.2; color: #66727f; text-align: right; white-space: nowrap; }
+    .vfoot { height: var(--foot); }
+    .vfoot > div { position: relative; }
+    .vfoot .link { position: absolute; right: 50%; top: 6px; font-size: 12px; white-space: nowrap; transform: rotate(-45deg); transform-origin: top right; }
     .inner > summary { cursor: pointer; color: #2471a3; margin-bottom: 0.5rem; }
     .first td { border-top: 1px solid #dfe3e9; }
     #tip { position: fixed; z-index: 9; pointer-events: none; background: #1a252f; color: white; font-size: 12px; line-height: 1.45; padding: 6px 10px; border-radius: 6px; max-width: 320px; display: none; white-space: pre-line; }
@@ -439,7 +443,6 @@ TEMPLATE = r"""<!DOCTYPE html>
         .bars td.bar { width: 18%; }
         .controls .push { margin-left: 0; }
         .fold { padding: 0.5rem 1rem 1rem; }
-        .axis span:nth-child(even) { display: none; }
         .folds > details > summary { padding: 0.6rem 1rem; }
         .kv th { white-space: normal; }
     }
@@ -449,10 +452,15 @@ TEMPLATE = r"""<!DOCTYPE html>
         .result { display: block; border: none; min-height: 0; }
         .panel { padding: 0; }
         .container { padding-top: 1rem; }
+        .vplot { min-width: 0; }
+        .vtop { font-size: 9px; }
+        .scroll { overflow: visible; }
+        .scroll table { font-size: 10px; }
+        .scroll th.num, .scroll td.num { padding-left: 8px; }
         .block { margin-bottom: 1.25rem; }
         .folds > details:not([open]) { display: none; }
         .folds:not(:has(> details[open])) { display: none; }
-        .fill, .track, .segs div, .swatch, .one { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+        .fill, .track, .segs div, .swatch, .one, .tick { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
         .block, tr { break-inside: avoid; }
     }
 </style>
@@ -602,6 +610,13 @@ function renderAbundance() {
 const PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
 const OTHER_COLOR = "#898781", BELOW_COLOR = "#d5d4cd";
 const link = s => `<button type="button" class="link" data-s="${esc(s)}">${esc(s)}</button>`;
+// Cadre commun des deux graphiques : graduations [hauteur en %, texte], une
+// colonne par échantillon (contenu donné par column), noms inclinés au pied
+const chart = (unit, ticks, column, head = "") =>
+    `<div class="scroll"><div class="vplot" style="--n:${names.length};--foot:${Math.min(170, 26 + 5 * Math.max(...names.map(s => s.length)))}px"><p class="unit">${unit}</p>${head}` +
+    `<div class="vrow varea">` + ticks.map(([y, label]) => `<div class="tick${y ? "" : " base"}" style="bottom:${y}%"><span>${label}</span></div>`).join("") +
+    names.map(s => `<div class="vcol">${column(s)}</div>`).join("") + `</div>` +
+    `<div class="vrow vfoot">${names.map(s => `<div>${link(s)}</div>`).join("")}</div></div></div>`;
 const td = v => `<td class="num">${v}</td>`, th = v => `<th class="num">${v}</th>`;
 
 function renderOverview() {
@@ -614,12 +629,10 @@ function renderOverview() {
 
     // Échelle log : elle ne peut pas dessiner 0, qui est donc écrit en toutes lettres
     const top = Math.ceil(Math.log10(Math.max(10, ...names.map(s => RUN[s].raw.reads))));
-    const ticks = Array.from({length: top + 1}, (_, i) => i);
-    const bar = (s, label, v, color) => v ? `<div class="one" style="width:${Math.max(0.5, 100 * Math.log10(v) / top)}%;background:${color}" data-tip="${esc(s)}\n${label} : ${num(v)} reads"></div>` : `<div class="zero-mark">${v === 0 ? "0 read" : "—"}</div>`;
-    const axis = `<div></div><div class="axis">${ticks.map(i => `<span style="left:${100 * i / top}%">${num(10 ** i)}</span>`).join("")}</div>`;
+    const ticks = Array.from({length: top + 1}, (_, i) => [100 * i / top, num(10 ** i)]);
+    const bar = (s, label, v, color) => v ? `<div class="one" style="height:${Math.max(0.5, 100 * Math.log10(v) / top)}%;background:${color}" data-tip="${esc(s)}\n${label} : ${num(v)} reads"></div>` : `<div class="word">${v === 0 ? "0 read" : "—"}</div>`;
     $("all_qc").innerHTML = `<div class="legend"><span><span class="swatch" style="background:${PALETTE[0]}"></span>Avant Chopper</span><span><span class="swatch" style="background:${PALETTE[1]}"></span>Après Chopper</span></div>` +
-        `<div class="plot" style="--grid:repeating-linear-gradient(to right, #e3e6eb 0 1px, transparent 1px calc(100% / ${top}))"><div class="head"></div><div class="head">Nombre de reads (échelle logarithmique)</div>` + axis +
-        names.map(s => `<div>${link(s)}</div><div class="lane">${bar(s, "Avant Chopper", RUN[s].raw.reads, PALETTE[0])}${bar(s, "Après Chopper", RUN[s].filt.reads, PALETTE[1])}</div>`).join("") + axis + "</div>" +
+        chart("Nombre de reads (échelle logarithmique)", ticks, s => bar(s, "Avant Chopper", RUN[s].raw.reads, PALETTE[0]) + bar(s, "Après Chopper", RUN[s].filt.reads, PALETTE[1])) +
         `<div class="scroll"><table><thead><tr><th rowspan="2">Échantillon</th><th class="grp" colspan="5">Avant Chopper</th><th class="grp" colspan="5">Après Chopper</th></tr><tr>` +
         ["Reads", "Mb", "Long. médiane", "Q médian", "N50"].concat(["Reads", "Mb", "Long. médiane", "Q médian", "N50"]).map(th).join("") + "</tr></thead><tbody>" +
         names.map(s => `<tr><td>${link(s)}</td>` + ["raw", "filt"].map(k => { const d = RUN[s][k]; return td(num(d.reads)) + td(num(d.mb, 1)) + td(num(d.len)) + td(num(d.q, 1)) + td(num(d.n50)); }).join("") + "</tr>").join("") + "</tbody></table></div>";
@@ -632,24 +645,26 @@ function renderOverviewAbundance() {
     const results = names.map(s => [s, compute(s)]), used = new Set();
     let hasOther = false, hasBelow = false;
     const seg = (pct, color, tip) => `<div style="flex:${pct} 1 0;background:${color}" data-tip="${esc(tip)}"></div>`;
-    const rows = results.map(([s, r]) => {
-        const classified = `<div class="val" data-tip="${esc(s)}\n${num(AB.classified[s])} reads classés sur ${num(AB.analysed[s])} analysés">${share(AB.classified[s], AB.analysed[s])}</div>`;
-        if (!r.total) return `<div>${link(s)}</div><div class="segs void">${AB.classified[s] ? "Uniquement le contrôle interne" : "Aucun read classé"}</div>${classified}`;
+    const columns = Object.fromEntries(results.map(([s, r]) => {
+        if (!r.total) return [s, `<div class="word">${AB.classified[s] ? "Uniquement le contrôle interne" : "Aucun read classé"}</div>`];
         const tip = x => `${x.taxon} : ${num(x.pct, 1)}\u202f% (${num(x.reads)} reads)`;
         const colored = AB.order[setting.rank].filter(t => t in colorOf).map(t => r.shown.find(x => x.taxon === t)).filter(Boolean);
         const others = r.shown.filter(x => !(x.taxon in colorOf));
         colored.forEach(x => used.add(x.taxon));
         if (others.length) hasOther = true;
         if (r.restCount) hasBelow = true;
-        return `<div>${link(s)}</div><div class="segs">` + colored.map(x => seg(x.pct, colorOf[x.taxon], s + "\n" + tip(x))).join("") +
+        return [s, `<div class="segs">` + colored.map(x => seg(x.pct, colorOf[x.taxon], s + "\n" + tip(x))).join("") +
             (others.length ? seg(others.reduce((a, x) => a + x.pct, 0), OTHER_COLOR, s + "\nAutres taxons\n" + others.slice(0, 12).map(tip).join("\n") + (others.length > 12 ? "\n…" : "")) : "") +
-            (r.restCount ? seg(r.restPct, BELOW_COLOR, `${s}\nSous les seuils : ${num(r.restPct, 1)}\u202f% (${num(r.restReads)} reads)`) : "") + `</div>${classified}`;
-    });
+            (r.restCount ? seg(r.restPct, BELOW_COLOR, `${s}\nSous les seuils : ${num(r.restPct, 1)}\u202f% (${num(r.restReads)} reads)`) : "") + "</div>"];
+    }));
+    // Part des reads classés, au-dessus de chaque barre : les barres vont toujours
+    // jusqu'à 100 % des reads CLASSÉS, même quand peu de reads ont pu l'être.
+    const head = `<div class="vrow vtop"><span class="rowname">Reads<br>classés (%)</span>` + names.map(s =>
+        `<div data-tip="${esc(s)}\n${num(AB.classified[s])} reads classés sur ${num(AB.analysed[s])} analysés">${AB.analysed[s] ? num(100 * AB.classified[s] / AB.analysed[s], 1) : "—"}</div>`).join("") + "</div>";
     const key = (color, label) => `<span><span class="swatch" style="background:${color}"></span>${label}</span>`;
-    const axis = `<div></div><div class="axis">${[0, 25, 50, 75, 100].map(v => `<span style="left:${v}%">${v}\u202f%</span>`).join("")}</div><div></div>`;
     $("all_ab").innerHTML = `<div class="legend">` + Object.keys(colorOf).filter(t => used.has(t)).map(t => key(colorOf[t], taxonHtml(t))).join("") +
         (hasOther ? key(OTHER_COLOR, "Autres taxons") : "") + (hasBelow ? key(BELOW_COLOR, "Sous les seuils") : "") + `</div>` +
-        `<div class="plot stack"><div class="head"></div><div class="head">Abondance (% des reads classés, contrôle interne exclu)</div><div class="head val">Reads classés</div>` + axis + rows.join("") + axis + "</div>";
+        chart("Abondance (% des reads classés, contrôle interne exclu)", [0, 25, 50, 75, 100].map(v => [v, v + "\u202f%"]), s => columns[s], head);
     $("all_table").innerHTML = "<table><thead><tr><th>Échantillon</th><th>Taxon</th>" + th("Reads") + th("Abondance") + "</tr></thead><tbody>" +
         results.map(([s, r]) => (r.total ? r.shown.map(x => [taxonHtml(x.taxon), num(x.reads), num(x.pct, 1) + "\u202f%"]).concat(r.restCount ? [["Sous les seuils", num(r.restReads), num(r.restPct, 1) + "\u202f%"]] : [])
             : [[AB.classified[s] ? "Uniquement le contrôle interne" : "Aucun read classé", "—", "—"]])
