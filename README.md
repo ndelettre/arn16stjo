@@ -175,6 +175,18 @@ Un seul fichier, au style du rapport phyloreport (logo HPSJ), à ouvrir dans un 
   - les 8 taxons les plus abondants ont chacun leur couleur (fixe, quels que soient les seuils), les autres sont regroupés dans « Autres taxons » (détail au survol) ;
   - tableau détaillé (échantillon, taxon, reads, %) téléchargeable en **CSV** (séparateur « ; », compatible Excel).
 
+## Tests
+
+Un jeu de données synthétique (`tests/data/`, aucune donnée de patient) permet de vérifier qu'une modification ne casse rien :
+
+```bash
+nextflow run . -profile test     # pipeline complet sur 4 petits échantillons (~1 min)
+tests/run_tests.sh               # plusieurs scénarios, résultats comparés à ceux attendus
+python3 -m unittest discover -s tests   # tests unitaires des scripts de bin/ (nécessite pandas)
+```
+
+Ces tests sont lancés par GitHub Actions (`.github/workflows/tests.yml`) à chaque pull request, avec les images Docker figées et la version de Nextflow fournie par EPI2ME Desktop (23.04.2). Le contenu du jeu de test est décrit dans `tests/make_test_data.py`.
+
 ## Images Docker
 
 Toutes les images sont figées sur une version exacte pour garantir la reproductibilité.

@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# =============================================================================
+# run_tests.sh — Tests du pipeline complet sur le jeu synthétique (tests/data/)
+# =============================================================================
+# Lance le pipeline dans plusieurs situations et vérifie le résultat de chacune.
+# Tout est écrit dans un dossier temporaire, supprimé à la fin si tout passe.
+#
+# Usage :
+#   tests/run_tests.sh                      # images Docker de nextflow.config
+#   tests/run_tests.sh -c ma_config.config  # options ajoutées à "nextflow run"
+#
+# LEÇON : le script utilise la commande "nextflow" du PATH. Pour tester avec une
+# autre version : NEXTFLOW=/chemin/vers/nextflow tests/run_tests.sh
+# =============================================================================
+set -euo pipefail
+
+REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+DATA="$REPO/tests/data"
+NEXTFLOW=${NEXTFLOW:-nextflow}
+EXTRA_ARGS=("$@")
+WORK=$(mktemp -d)
+echo "Dossier des tests : $WORK"
+
+fail() {
+    echo "ÉCHEC : $1" >&2
+    [ -f "$WORK/$SCENARIO/run.log" ] && tail -40 "$WORK/$SCENARIO/run.log" >&2
+    echo "Fichiers conservés dans $WORK" >&2
+    exit 1
+}
+
+# Lance le pipeline dans son propre dossier ; renvoie le code de sortie de
+# Nextflow (un échec est le résultat attendu de certains scénarios).
+run_pipeline() {
+    SCENARIO=$1; shift
+    echo "== $SCENARIO"
+    mkdir -p "$WORK/$SCENARIO"
+    (cd "$WORK/$SCENARIO" && "$NEXTFLOW" run "$REPO" -profile test -ansi-log false \
+        ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} "$@" > run.log 2>&1)
+}
+
+check_results() {
+    python3 "$REPO/tests/check_results.py" --results "$WORK/$SCENARIO/results" \
+        --output "$WORK/$SCENARIO/output" "$@" || fail "résultats inattendus"
+}
+
+# ── Le profil test se termine et donne les résultats attendus ────────────────
+run_pipeline profil_test || fail "le run devait réussir"
+check_results
+
+# ── Avec un génome hôte et tous les reads (pas de tirage au hasard) ──────────
+# Vérifie aussi la compression des reads publiés et le ménage dans work/.
+run_pipeline avec_hote --host_reference "$DATA/host/mini_hote.fa" --emu_max_reads 0 \
+    || fail "le run devait réussir"
+check_results --host --all-reads
+left=$(find "$WORK/$SCENARIO/work" -type f \( -name '*_filtered.fastq' -o -name '*_nohost.fastq' -o -name 'host.mmi' \))
+[ -z "$left" ] || fail "fichiers intermédiaires non supprimés : $left"
+echo "  ok : fichiers intermédiaires supprimés"
+
+rm -rf "$WORK"
+echo "Tous les tests du pipeline passent."

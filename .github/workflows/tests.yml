@@ -1,0 +1,56 @@
+# =============================================================================
+# Intégration continue : à chaque pull request et à chaque modification de main
+#   1. lint      : syntaxe Nextflow (version récente, plus stricte)
+#   2. scripts   : tests unitaires des scripts de bin/
+#   3. pipeline  : pipeline complet sur le jeu de test, avec les images Docker
+#                  figées et la version de Nextflow fournie par EPI2ME Desktop
+# =============================================================================
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Installer Nextflow 25.10.4
+        run: |
+          curl -fsSL -o nextflow https://github.com/nextflow-io/nextflow/releases/download/v25.10.4/nextflow-25.10.4-dist
+          chmod +x nextflow
+      - run: ./nextflow lint main.nf nextflow.config modules
+
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3
+      - run: python -m unittest discover -s tests -v
+
+  pipeline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Installer Nextflow 23.04.2 (version d'EPI2ME Desktop)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/nextflow" https://github.com/nextflow-io/nextflow/releases/download/v23.04.2/nextflow-23.04.2-all
+          chmod +x "$RUNNER_TEMP/nextflow"
+      - run: NEXTFLOW="$RUNNER_TEMP/nextflow" tests/run_tests.sh
