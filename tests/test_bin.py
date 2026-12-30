@@ -15,10 +15,12 @@ import gzip
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 
 BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin")
 
@@ -141,45 +143,6 @@ class SpikeInTest(ScriptTest):
         self.assertEqual((float(other["estimated_reads"]), other["expected"]), (5, "non"))
 
 
-class BasecallingInfoTest(ScriptTest):
-    MODEL = "dna_r10.4.1_e8.2_400bps_sup@v5.2.0"
-    DORADO = ("@r{i}\tqs:f:23.9\tch:i:{ch}\tst:Z:{t}\tf5:Z:FBF11032_45872f2d_5161c240_5.pod5\tdx:i:0"
-              "\tRG:Z:{run}_{model}_barcode24\tMM:Z:C+m?,1,2\nACGT\n+\nIIII\n")
-
-    def info(self, text):
-        run("basecalling_info.py", "--input", self.write("in.fastq", text), "--sample", "s",
-            "--output", self.path("out.tsv"))
-        return self.read_tsv("out.tsv")
-
-    def test_en_tetes_dorado(self):
-        reads = [(60, "2026-06-03T20:00:35Z"), (12, "2026-06-03T19:00:00Z"), (60, "2026-06-04T08:00:00Z")]
-        rows = self.info("".join(self.DORADO.format(i=i, ch=ch, t=t, run="45872f2d-1396", model=self.MODEL)
-                                 for i, (ch, t) in enumerate(reads)))
-        self.assertEqual(rows, [{
-            "sample": "s", "basecall_model": self.MODEL, "flow_cell": "FBF11032", "run_id": "45872f2d-1396",
-            "reads": "3", "channels": "2", "first_read": "2026-06-03T19:00:00Z", "last_read": "2026-06-04T08:00:00Z"}])
-
-    def test_en_tetes_minknow(self):
-        row, = self.info("@r1 runid=abc sampleid=x ch=7 start_time=2026-06-03T20:00:35Z flow_cell_id=FBF1 "
-                         f"basecall_model_version_id={self.MODEL}\nACGT\n+\nIIII\n")
-        self.assertEqual((row["basecall_model"], row["flow_cell"], row["run_id"], row["channels"]),
-                         (self.MODEL, "FBF1", "abc", "1"))
-
-    def test_deux_modeles_dans_un_meme_fichier(self):
-        other = self.MODEL.replace("sup", "hac")
-        rows = self.info("".join(self.DORADO.format(i=i, ch=1, t="2026-06-03T20:00:35Z", run="abc", model=m)
-                                 for i, m in enumerate([self.MODEL, other, self.MODEL])))
-        self.assertEqual([(r["basecall_model"], r["reads"]) for r in rows], [(self.MODEL, "2"), (other, "1")])
-
-    def test_en_tetes_sans_information(self):
-        row, = self.info("@r1\nACGT\n+\nIIII\n")
-        self.assertEqual((row["basecall_model"], row["run_id"], row["reads"]), ("", "", "1"))
-
-    def test_fastq_vide(self):
-        row, = self.info("")
-        self.assertEqual((row["sample"], row["reads"]), ("s", "0"))
-
-
 class ReportTest(ScriptTest):
 
     def nanostat(self, sample, stage, reads):
@@ -191,8 +154,9 @@ class ReportTest(ScriptTest):
         run("report.py", "--input-dir", self.dir, "--output", self.path("r.html"),
             "--spike-name", "Spike-in test", "--spike-species", "Truepera radiovictrix", *extra)
         page = self.read("r.html")
-        data = {name: json.loads(re.search(rf"^const {name} = (.*);$", page, re.M).group(1))
-                for name in ("QC", "AB")}
+        names = {"RUN": r"\{.* samples: RUN\}", "AB": "AB"}
+        data = {name: json.loads(re.search(rf"^const {names[name]} = (.*);$", page, re.M).group(1))
+                for name in ("RUN", "AB")}
         return page, data
 
     def sample(self, name, raw, filtered, emu_rows):
@@ -219,8 +183,10 @@ class ReportTest(ScriptTest):
     def test_donnees_du_rapport(self):
         _, data = self.report()
         self.assertEqual(data["AB"]["samples"], ["barcode2", "barcode10"])  # tri naturel
-        self.assertEqual(data["QC"]["raw"], [120, 50])
-        self.assertEqual(data["QC"]["filtered"], [100, 0])
+        runs = data["RUN"]["samples"]
+        self.assertEqual({s: (d["raw"]["reads"], d["filt"]["reads"], d["analysed"]) for s, d in runs.items()},
+                         {"barcode2": (120, 100, 100), "barcode10": (50, 0, 0)})
+        self.assertIsNone(runs["barcode2"]["host"])  # recherche de l'hôte non faite : ni 0, ni oubli
         self.assertEqual(data["AB"]["classified"], {"barcode2": 10, "barcode10": 0})
 
     def test_controle_interne_retire_des_abondances(self):
@@ -245,29 +211,50 @@ class ReportTest(ScriptTest):
         # celles du TSV, sans les recalculer
         path = self.path("spike_in_counts.tsv")
         self.write("spike_in_counts.tsv", self.read(path).replace("2.0\t20.0", "77.0\t33.33"))
-        page, _ = self.report()
-        self.assertIn('77 <span class="sub">(33,33 %)</span>', page)
-        self.assertIn('0 <span class="sub">(<span class="dash">—</span>)</span>', page)  # barcode10
+        _, data = self.report()
+        spike = {s: d["spike"] for s, d in data["RUN"]["samples"].items()}
+        self.assertEqual(spike["barcode2"], [{"name": "Truepera radiovictrix", "reads": 77, "pct": 33.33}])
+        # barcode10 : aucun read classé, donc pas de pourcentage
+        self.assertEqual(spike["barcode10"], [{"name": "Truepera radiovictrix", "reads": 0, "pct": None}])
 
     def test_parametres_affiches_et_echappes(self):
         page, _ = self.report("--param", "Dossier FASTQ=/data/<run>")
         self.assertIn("/data/&lt;run&gt;", page)
 
-    def test_tracabilite_du_basecalling(self):
-        header = ["sample", "basecall_model", "flow_cell", "run_id", "reads", "channels", "first_read", "last_read"]
-        self.write_tsv("barcode2_basecalling.tsv", [
-            header, ["barcode2", "modele_sup", "FC1", "run1", 120, 5, "2026-06-03T20:00:35Z", "2026-06-04T08:00:00Z"]])
-        self.write_tsv("barcode10_basecalling.tsv", [header, ["barcode10", "", "", "", 50, "", "", ""]])
-        page, _ = self.report()
-        self.assertIn("<td>modele_sup</td><td>FC1</td><td>run1</td><td>03/06/2026 20:00</td>", page)
-        self.assertIn("non renseigné", page)                       # jamais deviné
-        self.assertIn('<span class="sub">(barcode10)</span>', page)  # plusieurs origines : détail
-
     def test_versions_des_outils(self):
         versions = self.write("versions.yml", 'EMU: "3.6.2"\nminimap2 (hôte): "2.31-r1302"\n')
         page, _ = self.report("--versions", versions)
-        self.assertIn('<span class="soft-tag">EMU 3.6.2</span>', page)
-        self.assertIn('<span class="soft-tag">minimap2 (hôte) 2.31-r1302</span>', page)
+        self.assertIn("<footer><span>EMU 3.6.2, minimap2 (hôte) 2.31-r1302</span>", page)
+
+    def test_limite_de_detection_emu(self):
+        for max_reads, expected in (
+                (20000, "10 reads par espèce (soit 0,05 % pour 20\u202f000 reads) ; 1 read si"),
+                (0, "10 reads par espèce ; 1 read si"),
+                (300, "1 read par espèce</td>")):
+            page, _ = self.report("--max-reads", max_reads)
+            self.assertIn("<th>Limite de détection EMU</th><td>" + expected, page)
+
+    def test_heure_locale(self):
+        # Le conteneur est à l'heure UTC : c'est le décalage transmis qui compte
+        for offset, hours in (("+00:00", 0), ("+02:00", 2), ("-05:30", -5.5)):
+            page, _ = self.report("--utc-offset=" + offset)  # "=" : "-05:30" serait pris pour une option
+            shown = datetime.strptime(re.search(r"Rapport généré le ([^<]*)<", page).group(1), "%d/%m/%Y à %H:%M")
+            expected = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=hours)
+            self.assertLess(abs(expected - shown), timedelta(minutes=2), offset)
+
+    def test_seuils_par_defaut_sans_option(self):
+        _, data = self.report()
+        self.assertEqual((data["AB"]["minReads"], data["AB"]["minPct"]), (200, 1))
+
+    def test_page_sans_internet(self):
+        self.assertIsNone(re.search(r"""(?:src|href)=["']?(?:https?:)?//""", self.report()[0]))
+
+    @unittest.skipUnless(shutil.which("node"), "node absent")
+    def test_syntaxe_du_script_de_la_page(self):
+        # Une faute de syntaxe laisserait une page vide, sans erreur du pipeline
+        script = re.search(r"<script>(.*)</script>", self.report()[0], re.S).group(1)
+        result = subprocess.run(["node", "--check", self.write("page.js", script)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_gabarit_entierement_rempli(self):
         self.assertNotIn("%%", self.report()[0])

@@ -6,7 +6,6 @@
 ========================================================================================
     WORKFLOW :
        NANOSTAT (reads bruts)
-       BASECALLING_INFO (modèle, run et flow cell lus dans les en-têtes)
        CHOPPER → NANOSTAT (reads filtrés)
                → HOST_FILTER (alignement sur l'hôte, comptage et retrait des reads)
                  (index du génome : HOST_INDEX au début, HOST_INDEX_CLEANUP à la fin)
@@ -28,7 +27,6 @@ nextflow.enable.dsl = 2
 // donc lancer NanoStat avant ET après Chopper sans dupliquer le module.
 // ─────────────────────────────────────────────────────────────────────────────
 include { NANOSTAT as NANOSTAT_RAW      } from './modules/nanostat.nf' // QC reads bruts
-include { BASECALLING_INFO              } from './modules/basecalling_info.nf' // Traçabilité du basecalling
 include { CHOPPER                       } from './modules/chopper.nf'  // Filtrage longueur/qualité
 include { NANOSTAT as NANOSTAT_FILTERED } from './modules/nanostat.nf' // QC reads filtrés
 include { HOST_INDEX                    } from './modules/host_index.nf'         // Index du génome hôte
@@ -159,14 +157,6 @@ workflow {
     // LEÇON : le deuxième argument ("raw") est une simple valeur passée au
     // process : elle sert à nommer les fichiers et le dossier de sortie.
     NANOSTAT_RAW(ch_fastq, "raw")
-
-    // ── Traçabilité du basecalling ────────────────────────────────────────────
-    // À relever sur les FASTQ bruts : Chopper réduit les en-têtes à l'identifiant.
-    BASECALLING_INFO(ch_fastq)
-    BASECALLING_INFO.out.stats
-        .map { _sample_id, stats -> stats }
-        .collectFile(name: 'basecalling_summary.tsv', keepHeader: true, skip: 1,
-                     sort: { stats -> stats.name }, storeDir: params.resultsdir)
 
     // ── Filtrage longueur / qualité ───────────────────────────────────────────
     // Chopper garde les reads entre min_length et max_length avec un Q-score
@@ -311,7 +301,6 @@ workflow {
     // une seule fois, à la fin, avec tous les échantillons.
     ch_report_files = NANOSTAT_RAW.out.stats.map { _sample_id, stats -> stats }
         .mix(NANOSTAT_FILTERED.out.stats.map { _sample_id, stats -> stats })
-        .mix(BASECALLING_INFO.out.stats.map { _sample_id, stats -> stats })
         .mix(ch_host_stats)
         .mix(SUBSAMPLE.out.stats.map { _sample_id, stats -> stats })
         .mix(EMU_ABUNDANCE.out.abundance.map { _sample_id, table -> table })

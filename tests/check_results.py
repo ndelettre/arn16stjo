@@ -19,6 +19,8 @@ Usage :
 import argparse
 import csv
 import os
+import re
+from datetime import datetime, timedelta
 
 CHOPPER = {
     "barcode01": "Kept 477 reads out of 500 reads",
@@ -65,12 +67,6 @@ def main():
             found[sample] = handle.read().strip()
     check("reads conservés par Chopper", found, CHOPPER)
 
-    rows = read_tsv(results("basecalling_summary.tsv"))
-    check("modèle de basecalling relevé dans les FASTQ bruts",
-          {r["sample"]: (r["basecall_model"], int(r["reads"])) for r in rows},
-          {sample: ("dna_r10.4.1_e8.2_400bps_sup@v5.2.0" if n else "", n)
-           for sample, n in {"barcode01": 500, "barcode02": 500, "barcode03": 0, "barcode04": 100}.items()})
-
     if args.host:
         rows = read_tsv(results("host", "host_summary.tsv"))
         check("reads hôte retirés", {r["sample"]: int(r["host_reads"]) for r in rows}, HOST)
@@ -104,7 +100,12 @@ def main():
         versions = dict(line.strip().split(": ") for line in handle)
     check("versions des outils", {tool for tool, v in versions.items() if v.strip('"')[:1].isdigit()}, tools)
 
-    check("rapport_16S.html produit", os.path.getsize(os.path.join(args.output, "rapport_16S.html")) > 10000, True)
+    path = os.path.join(args.output, "rapport_16S.html")
+    check("rapport_16S.html produit", os.path.getsize(path) > 10000, True)
+    with open(path, encoding="utf-8") as handle:
+        shown = re.search(r"Rapport généré le ([^<]*)<", handle.read()).group(1)
+    gap = datetime.fromtimestamp(os.path.getmtime(path)) - datetime.strptime(shown, "%d/%m/%Y à %H:%M")
+    check("rapport daté à l'heure locale", abs(gap) < timedelta(minutes=5), True)
 
 
 if __name__ == "__main__":

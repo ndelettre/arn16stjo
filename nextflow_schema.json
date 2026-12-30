@@ -89,7 +89,7 @@
                 },
                 "emu_min_abundance": {
                     "type": "number",
-                    "description": "Seuil d'abondance interne d'EMU (0.0001 = 0,01 %). Les seuils d'affichage (reads, %) se règlent dans le rapport.",
+                    "description": "Option --min-abundance d'EMU, sans effet sur les tables et le rapport : EMU garde les espèces d'au moins 10 reads (1 read jusqu'à 1 000 reads). Les seuils d'affichage (reads, %) se règlent dans le rapport.",
                     "default": 0.0001,
                     "minimum": 0,
                     "maximum": 1,
