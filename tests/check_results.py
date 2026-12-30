@@ -19,6 +19,8 @@ Usage :
 import argparse
 import csv
 import os
+import re
+from datetime import datetime, timedelta
 
 CHOPPER = {
     "barcode01": "Kept 477 reads out of 500 reads",
@@ -98,7 +100,12 @@ def main():
         versions = dict(line.strip().split(": ") for line in handle)
     check("versions des outils", {tool for tool, v in versions.items() if v.strip('"')[:1].isdigit()}, tools)
 
-    check("rapport_16S.html produit", os.path.getsize(os.path.join(args.output, "rapport_16S.html")) > 10000, True)
+    path = os.path.join(args.output, "rapport_16S.html")
+    check("rapport_16S.html produit", os.path.getsize(path) > 10000, True)
+    with open(path, encoding="utf-8") as handle:
+        shown = re.search(r"Rapport généré le ([^<]*)<", handle.read()).group(1)
+    gap = datetime.fromtimestamp(os.path.getmtime(path)) - datetime.strptime(shown, "%d/%m/%Y à %H:%M")
+    check("rapport daté à l'heure locale", abs(gap) < timedelta(minutes=5), True)
 
 
 if __name__ == "__main__":

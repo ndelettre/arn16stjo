@@ -21,6 +21,10 @@ EXTRA_ARGS=("$@")
 WORK=$(mktemp -d)
 echo "Dossier des tests : $WORK"
 
+# Fuseau différent de celui des conteneurs (UTC) : l'heure du rapport doit être
+# celle de la machine qui lance le pipeline.
+export TZ=Asia/Tokyo
+
 fail() {
     echo "ÉCHEC : $1" >&2
     [ -f "$WORK/$SCENARIO/run.log" ] && tail -40 "$WORK/$SCENARIO/run.log" >&2

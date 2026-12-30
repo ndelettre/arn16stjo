@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 
 BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin")
 
@@ -219,6 +220,14 @@ class ReportTest(ScriptTest):
         page, _ = self.report("--versions", versions)
         self.assertIn('<span class="soft-tag">EMU 3.6.2</span>', page)
         self.assertIn('<span class="soft-tag">minimap2 (hôte) 2.31-r1302</span>', page)
+
+    def test_heure_locale(self):
+        # Le conteneur est à l'heure UTC : c'est le décalage transmis qui compte
+        for offset, hours in (("+00:00", 0), ("+02:00", 2), ("-05:30", -5.5)):
+            page, _ = self.report("--utc-offset", offset)
+            shown = datetime.strptime(re.search(r"Rapport généré le ([^<]*)<", page).group(1), "%d/%m/%Y à %H:%M")
+            expected = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=hours)
+            self.assertLess(abs(expected - shown), timedelta(minutes=2), offset)
 
     def test_gabarit_entierement_rempli(self):
         self.assertNotIn("%%", self.report()[0])

@@ -40,8 +40,13 @@ process REPORT {
     // ─────────────────────────────────────────────────────────────────────────
     // LEÇON : une fonction (def shellQuote) déclarée dans le module peut être
     // utilisée dans le script du process.
+    //
+    // LEÇON : un conteneur Docker est à l'heure UTC, pas à celle de la machine.
+    // Le décalage (ex. +01:00) est donc lu ici, par Nextflow, qui tourne hors du
+    // conteneur, et transmis au script pour dater le rapport à l'heure locale.
     // ─────────────────────────────────────────────────────────────────────────
     script:
+    def utc_offset = java.time.OffsetDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern('xxx'))
     def run_params = [
         "Dossier FASTQ=${params.fastq_dir}",
         "Filtrage Chopper=${params.min_length}–${params.max_length} bp, Q ≥ ${params.min_quality}",
@@ -57,6 +62,7 @@ process REPORT {
         --output rapport_16S.html \\
         --logo "${logo}" \\
         --version ${shellQuote(workflow.manifest.version)} \\
+        --utc-offset "${utc_offset}" \\
         --spike-name ${shellQuote(spike_name)} \\
         --spike-species ${shellQuote(spike_species)} \\
         --max-reads ${params.emu_max_reads} \\

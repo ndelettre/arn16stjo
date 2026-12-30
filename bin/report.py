@@ -209,6 +209,8 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--logo", help="logo (WEBP) affiché dans l'en-tête")
     parser.add_argument("--version", default="")
+    parser.add_argument("--utc-offset", type=lambda text: datetime.strptime(text, "%z").tzinfo,
+                        help="décalage de l'heure locale (ex. +01:00) ; sans cette option, heure du système")
     parser.add_argument("--title", default="Rapport d'analyse 16S full-length")
     parser.add_argument("--spike-name", default="")
     parser.add_argument("--spike-species", default="", help="espèces du contrôle, séparées par des virgules")
@@ -359,7 +361,7 @@ def main():
     total_raw = sum(raw[s]["reads"] for s in raw)
     total_filt = sum(filt[s]["reads"] for s in filt)
     total_emu = sum(int(sub[s]["reads_emu"]) for s in sub)
-    now = datetime.now()
+    now = datetime.now(args.utc_offset)
 
     def js_json(obj):
         return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
