@@ -141,45 +141,6 @@ class SpikeInTest(ScriptTest):
         self.assertEqual((float(other["estimated_reads"]), other["expected"]), (5, "non"))
 
 
-class BasecallingInfoTest(ScriptTest):
-    MODEL = "dna_r10.4.1_e8.2_400bps_sup@v5.2.0"
-    DORADO = ("@r{i}\tqs:f:23.9\tch:i:{ch}\tst:Z:{t}\tf5:Z:FBF11032_45872f2d_5161c240_5.pod5\tdx:i:0"
-              "\tRG:Z:{run}_{model}_barcode24\tMM:Z:C+m?,1,2\nACGT\n+\nIIII\n")
-
-    def info(self, text):
-        run("basecalling_info.py", "--input", self.write("in.fastq", text), "--sample", "s",
-            "--output", self.path("out.tsv"))
-        return self.read_tsv("out.tsv")
-
-    def test_en_tetes_dorado(self):
-        reads = [(60, "2026-06-03T20:00:35Z"), (12, "2026-06-03T19:00:00Z"), (60, "2026-06-04T08:00:00Z")]
-        rows = self.info("".join(self.DORADO.format(i=i, ch=ch, t=t, run="45872f2d-1396", model=self.MODEL)
-                                 for i, (ch, t) in enumerate(reads)))
-        self.assertEqual(rows, [{
-            "sample": "s", "basecall_model": self.MODEL, "flow_cell": "FBF11032", "run_id": "45872f2d-1396",
-            "reads": "3", "channels": "2", "first_read": "2026-06-03T19:00:00Z", "last_read": "2026-06-04T08:00:00Z"}])
-
-    def test_en_tetes_minknow(self):
-        row, = self.info("@r1 runid=abc sampleid=x ch=7 start_time=2026-06-03T20:00:35Z flow_cell_id=FBF1 "
-                         f"basecall_model_version_id={self.MODEL}\nACGT\n+\nIIII\n")
-        self.assertEqual((row["basecall_model"], row["flow_cell"], row["run_id"], row["channels"]),
-                         (self.MODEL, "FBF1", "abc", "1"))
-
-    def test_deux_modeles_dans_un_meme_fichier(self):
-        other = self.MODEL.replace("sup", "hac")
-        rows = self.info("".join(self.DORADO.format(i=i, ch=1, t="2026-06-03T20:00:35Z", run="abc", model=m)
-                                 for i, m in enumerate([self.MODEL, other, self.MODEL])))
-        self.assertEqual([(r["basecall_model"], r["reads"]) for r in rows], [(self.MODEL, "2"), (other, "1")])
-
-    def test_en_tetes_sans_information(self):
-        row, = self.info("@r1\nACGT\n+\nIIII\n")
-        self.assertEqual((row["basecall_model"], row["run_id"], row["reads"]), ("", "", "1"))
-
-    def test_fastq_vide(self):
-        row, = self.info("")
-        self.assertEqual((row["sample"], row["reads"]), ("s", "0"))
-
-
 class ReportTest(ScriptTest):
 
     def nanostat(self, sample, stage, reads):
@@ -252,16 +213,6 @@ class ReportTest(ScriptTest):
     def test_parametres_affiches_et_echappes(self):
         page, _ = self.report("--param", "Dossier FASTQ=/data/<run>")
         self.assertIn("/data/&lt;run&gt;", page)
-
-    def test_tracabilite_du_basecalling(self):
-        header = ["sample", "basecall_model", "flow_cell", "run_id", "reads", "channels", "first_read", "last_read"]
-        self.write_tsv("barcode2_basecalling.tsv", [
-            header, ["barcode2", "modele_sup", "FC1", "run1", 120, 5, "2026-06-03T20:00:35Z", "2026-06-04T08:00:00Z"]])
-        self.write_tsv("barcode10_basecalling.tsv", [header, ["barcode10", "", "", "", 50, "", "", ""]])
-        page, _ = self.report()
-        self.assertIn("<td>modele_sup</td><td>FC1</td><td>run1</td><td>03/06/2026 20:00</td>", page)
-        self.assertIn("non renseigné", page)                       # jamais deviné
-        self.assertIn('<span class="sub">(barcode10)</span>', page)  # plusieurs origines : détail
 
     def test_versions_des_outils(self):
         versions = self.write("versions.yml", 'EMU: "3.6.2"\nminimap2 (hôte): "2.31-r1302"\n')

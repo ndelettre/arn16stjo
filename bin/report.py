@@ -5,7 +5,6 @@ report.py
 Génère le rapport HTML unique du pipeline ARN16StJo (style phyloreport) :
 
   - En-tête (logo HPSJ, date, version) et paramètres du run
-  - Traçabilité du basecalling (modèle, flow cell, run, dates)
   - Résumé par échantillon (reads bruts, après Chopper, hôte, analysés par EMU)
   - Contrôle qualité NanoStat avant / après Chopper (tableau + graphique)
   - Contrôle interne ZymoBIOMICS (reads et abondance par souche)
@@ -20,7 +19,6 @@ Internet, comme pour phyloreport).
 
 Fichiers lus dans --input-dir :
     {sample}_raw_nanostat.tsv, {sample}_filtered_nanostat.tsv   (NanoStat --tsv)
-    {sample}_basecalling.tsv                                    (BASECALLING_INFO)
     {sample}_host.tsv                                           (HOST_FILTER, optionnel)
     {sample}_subsample.tsv                                      (SUBSAMPLE)
     {sample}_rel-abundance.tsv                                  (EMU)
@@ -163,12 +161,6 @@ def esc(text):
     return html.escape(str(text))
 
 
-def fmt_date(iso):
-    """2026-06-03T20:00:35Z → 03/06/2026 20:00 (heure écrite dans le FASTQ, en général UTC)."""
-    match = re.match(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})", iso or "")
-    return "{2}/{1}/{0} {3}".format(*match.groups()) if match else '<span class="dash">—</span>'
-
-
 def section(title, icon_path, body):
     return """
     <div class="section">
@@ -235,38 +227,7 @@ def main():
     sub = {s: read_single_row_tsv(p) for s, p in files_by_sample(args.input_dir, "_subsample.tsv").items()}
     emu = {s: read_emu(p, spike_species) for s, p in files_by_sample(args.input_dir, "_rel-abundance.tsv").items()}
 
-    basecalling = files_by_sample(args.input_dir, "_basecalling.tsv")
-
     samples = sorted(set(raw) | set(filt) | set(emu), key=natural_key)
-
-    # ── Traçabilité du basecalling ───────────────────────────────────────────
-    # Une ligne par origine (modèle, flow cell, run) : une seule pour un run
-    # homogène. Avec plusieurs origines, les échantillons de chacune sont listés.
-    origins = {}
-    for s, path in basecalling.items():
-        for row in read_rows_tsv(path):
-            if not int(row["reads"]):
-                continue
-            key = (row["basecall_model"], row["flow_cell"], row["run_id"])
-            origin = origins.setdefault(key, {"reads": 0, "samples": [], "first": "", "last": ""})
-            origin["reads"] += int(row["reads"])
-            origin["samples"].append(s)
-            if row["first_read"]:
-                origin["first"] = min(origin["first"] or row["first_read"], row["first_read"])
-                origin["last"] = max(origin["last"], row["last_read"])
-    missing = '<span class="dash">non renseigné</span>'
-    origin_rows = []
-    for key, origin in sorted(origins.items(), key=lambda item: -item[1]["reads"]):
-        names = sorted(origin["samples"], key=natural_key)
-        origin_rows.append([esc(value) if value else missing for value in key] + [
-            fmt_date(origin["first"]), fmt_date(origin["last"]), fmt_int(origin["reads"]),
-            fmt_int(len(names)) + (' <span class="sub">({})</span>'.format(esc(", ".join(names)))
-                                   if len(origins) > 1 else "")])
-    basecalling_html = table(
-        ["Modèle de basecalling", "Flow cell", "Run", "Premier read", "Dernier read", "Reads bruts", "Échantillons"],
-        origin_rows, numeric_from=5)
-    basecalling_html += ('<p class="note">Informations lues dans les en-têtes des FASTQ bruts (dates : heure écrite '
-                         "par le séquenceur, en général UTC). Détail par échantillon : basecalling_summary.tsv.</p>")
 
     # ── Résumé par échantillon ───────────────────────────────────────────────
     summary_rows = []
@@ -414,7 +375,6 @@ def main():
         "%%PCT_FILT%%": fmt_pct(total_filt, total_raw),
         "%%TOTAL_EMU%%": fmt_int(total_emu),
         "%%PARAMS%%": section("Paramètres du run", ICON_GEAR, params_html),
-        "%%BASECALLING%%": section("Traçabilité du basecalling", ICON_CHECK, basecalling_html),
         "%%SUMMARY%%": section("Résumé par échantillon", ICON_LIST, summary_html),
         "%%QC%%": section("Contrôle qualité des reads (NanoStat)", ICON_CHECK, qc_html),
         "%%SPIKE%%": section("Contrôle interne", ICON_VIAL, spike_html),
@@ -523,7 +483,6 @@ TEMPLATE = r"""<!DOCTYPE html>
     </div>
 
     %%PARAMS%%
-    %%BASECALLING%%
     %%SUMMARY%%
     %%QC%%
     %%SPIKE%%

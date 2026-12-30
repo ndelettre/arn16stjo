@@ -12,7 +12,6 @@ Le pipeline prend en entrée des reads déjà basecallés et démultiplexés (un
 
 ```
 FASTQ ─┬─ NANOSTAT (reads bruts)
-       ├─ BASECALLING_INFO (modèle, run et flow cell lus dans les en-têtes)
        └─ CHOPPER (longueur + qualité) ─┬─ NANOSTAT (reads filtrés)
                                         └─ HOST_FILTER (alignement sur l'hôte, reads hôte comptés et retirés)
                                            └─ SUBSAMPLE (≤ 20 000 reads) → EMU_ABUNDANCE ─┬─ EMU_COMBINE (espèce / genre / famille)
@@ -157,7 +156,6 @@ results/
         ├── {échantillon}_read-assignment-distributions.tsv   # option
         └── {échantillon}_{unmapped,unclassified_mapped,filtered_mapped}.fastq.gz  # option
 results/versions.yml                            # versions des outils qui ont tourné
-results/basecalling_summary.tsv                 # modèle de basecalling, flow cell, run, canaux, dates
 output/
 ├── rapport_16S.html                            # rapport du run (voir ci-dessous)
 ├── pipeline_report.html                        # ressources utilisées par tâche
@@ -166,7 +164,7 @@ output/
 
 Points à connaître :
 - **Aucune compression entre les étapes** : les FASTQ circulent non compressés entre Chopper, le retrait de l'hôte, le sous-échantillonnage et EMU (compresser/décompresser à chaque étape avec gzip, sur 1 cœur, était l'étape la plus lente). Seuls les FASTQ conservés (`results/host_removed/`) sont compressés, à la fin, par **pigz sur 4 cœurs**, dans une tâche qui tourne en parallèle d'EMU, puis déplacés (pas de copie en double).
-- **En-têtes des reads réduits à l'identifiant** dès Chopper : Dorado y ajoute ~6,5 Ko de balises par read (2/3 de la taille du FASTQ), inutiles pour la suite. Les FASTQ publiés dans `results/host_removed/` n'ont donc que l'identifiant des reads. L'essentiel est relevé avant ce filtrage, pour chaque échantillon, dans `results/basecalling_summary.tsv` et dans le rapport : modèle de basecalling, flow cell, run, nombre de canaux, dates du premier et du dernier read (une ligne par origine si un FASTQ en mélange plusieurs). Le canal et l'heure de chaque read ne sont conservés que dans les fichiers de MinKNOW.
+- **En-têtes des reads réduits à l'identifiant** dès Chopper : Dorado y ajoute ~6,5 Ko de balises par read (2/3 de la taille du FASTQ), inutiles pour la suite. Les FASTQ publiés dans `results/host_removed/` n'ont donc que l'identifiant des reads. Le modèle de basecalling, le run, le canal et l'heure de chaque read ne sont conservés que dans les fichiers de MinKNOW.
 - **Ménage automatique de `work/`** : la sortie de Chopper est supprimée dès que NanoStat et le retrait de l'hôte l'ont lue, et les reads sans l'hôte dès qu'ils ont été compressés et analysés par EMU (comme l'index du génome hôte). Avec `--emu_max_reads 0`, EMU lit directement les reads sans l'hôte, sans copie. Conséquence : une relance avec `-resume` recalcule ces étapes.
 - **Reads hôte** : chaque échantillon est aligné séparément sur l'index du génome (10 cœurs par alignement, 2 en parallèle, chacun chargeant ~7-8 Go d'index en RAM). Un read est compté comme hôte si son alignement couvre au moins 50 % de sa longueur. L'index construit pendant le run étant supprimé à la fin, une relance avec `-resume` le reconstruit et refait les alignements sur l'hôte.
 - **Lignes non classées** : dans les tables EMU, `unmapped` = reads sans alignement sur la base 16S ; `mapped_filtered` et `mapped_unclassified` = reads alignés mais non attribués. Dans les tables `emu-combined-*`, ces reads sont regroupés sur la ligne sans nom de taxon.
@@ -179,7 +177,6 @@ Points à connaître :
 Un seul fichier, au style du rapport phyloreport (logo HPSJ), à ouvrir dans un navigateur (Plotly est chargé depuis Internet) :
 
 - **Paramètres du run** et chiffres clés (échantillons, reads bruts, après Chopper, analysés par EMU) ;
-- **Traçabilité du basecalling** : modèle, flow cell, run et dates lus dans les en-têtes des FASTQ bruts ;
 - **Résumé par échantillon** : reads bruts, après Chopper, reads hôte (nombre et %), sans l'hôte, analysés et classés par EMU ;
 - **Contrôle qualité** (NanoStat) avant / après Chopper : graphique des reads (échelle log ; un échantillon sans read y porte la mention « 0 read ») et tableau (reads, Mb, longueur médiane, Q médiane, N50) ;
 - **Contrôle interne** : reads estimés et abondance (% des reads classés) de chaque souche, par échantillon ;
@@ -215,4 +212,4 @@ Toutes les images sont figées sur une version exacte pour garantir la reproduct
 | minimap2 (hôte) | `staphb/minimap2:2.31` |
 | pigz (compression finale) | `quay.io/biocontainers/pigz:2.8` |
 | EMU | `quay.io/biocontainers/emu:3.6.2--hdfd78af_0` |
-| Rapport, traçabilité du basecalling (Python) | `python:3.12.16` (image officielle, figée par son empreinte sha256) |
+| Rapport (Python) | `python:3.12.16` (image officielle, figée par son empreinte sha256) |

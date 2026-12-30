@@ -92,8 +92,8 @@ def fastq_record(rng, name, seq, index, old_header):
     # Une seule valeur de qualité par read (fichiers plus petits). 1 read sur
     # 20 est à Q7, sous le seuil Q10 : Chopper doit l'écarter.
     # L'en-tête porte les mêmes balises que ceux de Dorado (ou, pour un
-    # échantillon, l'ancien format "clé=valeur" de MinKNOW) : elles sont relevées
-    # par BASECALLING_INFO et doivent disparaître après Chopper. Identifiants fictifs.
+    # échantillon, l'ancien format "clé=valeur" de MinKNOW) : elles doivent
+    # disparaître après Chopper. Identifiants fictifs.
     quality = 7 if rng.random() < 0.05 else rng.randint(14, 25)
     channel = rng.randint(1, 512)
     start = f"2026-01-15T{10 + index // 3600:02d}:{index // 60 % 60:02d}:{index % 60:02d}Z"
