@@ -333,7 +333,7 @@ def main():
                     continue
                 # Sans aucun read classé, un pourcentage n'a pas de sens : « — »
                 has_classified = s in emu and emu[s]["classified"] > 0
-                pct = fmt_float(float(count["pct_classified"]), 2) + " %" if has_classified else fmt_float(None)
+                pct = fmt_float(float(count["pct_classified"]), 2) + " %" if has_classified else fmt_float(None)
                 row.append(fmt_int(float(count["estimated_reads"])) + ' <span class="sub">(' + pct + ")</span>")
             spike_rows.append(row)
         spike_html = ('<p class="lead">{}</p>'.format(esc(args.spike_name))

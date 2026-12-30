@@ -246,7 +246,7 @@ class ReportTest(ScriptTest):
         path = self.path("spike_in_counts.tsv")
         self.write("spike_in_counts.tsv", self.read(path).replace("2.0\t20.0", "77.0\t33.33"))
         page, _ = self.report()
-        self.assertIn('77 <span class="sub">(33,33 %)</span>', page)
+        self.assertIn('77 <span class="sub">(33,33 %)</span>', page)
         self.assertIn('0 <span class="sub">(<span class="dash">—</span>)</span>', page)  # barcode10
 
     def test_parametres_affiches_et_echappes(self):
