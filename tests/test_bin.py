@@ -186,6 +186,17 @@ class ReportTest(ScriptTest):
         self.assertEqual(data["AB"]["ranks"]["species"], {"Staphylococcus aureus": {"barcode2": 8}})
         self.assertIn("Truepera radiovictrix", page)  # section « Contrôle interne »
 
+    def test_part_non_classee_et_barcode_vide(self):
+        # C5 / C6 : données du bandeau « Reads classés » et des mentions « 0 read »
+        _, data = self.report()
+        self.assertEqual(data["AB"]["analysed"], {"barcode2": 100, "barcode10": 0})
+
+    def test_seuils_par_defaut_dans_les_parametres(self):
+        # C8 : les seuils du run restent écrits dans le rapport archivé
+        page, data = self.report("--min-reads", 20, "--min-pct", 0.5)
+        self.assertIn("<th>Seuils d'affichage par défaut</th><td>≥ 20 reads et ≥ 0,5 %</td>", page)
+        self.assertEqual((data["AB"]["minReads"], data["AB"]["minPct"]), (20, 0.5))
+
     def test_parametres_affiches_et_echappes(self):
         page, _ = self.report("--param", "Dossier FASTQ=/data/<run>")
         self.assertIn("/data/&lt;run&gt;", page)

@@ -166,11 +166,13 @@ Un seul fichier, au style du rapport phyloreport (logo HPSJ), à ouvrir dans un 
 
 - **Paramètres du run** et chiffres clés (échantillons, reads bruts, après Chopper, analysés par EMU) ;
 - **Résumé par échantillon** : reads bruts, après Chopper, reads hôte (nombre et %), sans l'hôte, analysés et classés par EMU ;
-- **Contrôle qualité** (NanoStat) avant / après Chopper : graphique des reads (échelle log) et tableau (reads, Mb, longueur médiane, Q médiane, N50) ;
+- **Contrôle qualité** (NanoStat) avant / après Chopper : graphique des reads (échelle log ; un échantillon sans read y porte la mention « 0 read ») et tableau (reads, Mb, longueur médiane, Q médiane, N50) ;
 - **Contrôle interne** : reads estimés et abondance (% des reads classés) de chaque souche, par échantillon ;
 - **Abondances relatives** (EMU) :
   - barres empilées par échantillon, au rang **espèce, genre ou famille** ;
   - un taxon est affiché s'il atteint **à la fois** le nombre de reads minimum (20 par défaut) **et** l'abondance minimale (1 % par défaut) ; ces deux seuils se modifient dans la page ; le reste est regroupé dans « Sous les seuils » ;
+  - les seuils appliqués sont écrits au-dessus du graphique (donc sur une impression ou une image exportée), avec les seuils par défaut s'ils ont été modifiés ;
+  - un bandeau donne, au-dessus de chaque barre, la **part des reads analysés qui a pu être classée** : les barres vont toujours jusqu'à 100 % des reads *classés*, même quand la plupart des reads ne le sont pas ;
   - le contrôle interne est retiré et les abondances recalculées sur 100 % des reads classés ;
   - les 8 taxons les plus abondants ont chacun leur couleur (fixe, quels que soient les seuils), les autres sont regroupés dans « Autres taxons » (détail au survol) ;
   - tableau détaillé (échantillon, taxon, reads, %) téléchargeable en **CSV** (séparateur « ; », compatible Excel).
