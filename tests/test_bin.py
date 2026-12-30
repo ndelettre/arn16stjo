@@ -221,6 +221,14 @@ class ReportTest(ScriptTest):
         self.assertIn('<span class="soft-tag">EMU 3.6.2</span>', page)
         self.assertIn('<span class="soft-tag">minimap2 (hôte) 2.31-r1302</span>', page)
 
+    def test_limite_de_detection_emu(self):
+        for max_reads, expected in (
+                (20000, "10 reads par espèce (soit 0,05 % pour 20\u202f000 reads) ; 1 read si"),
+                (0, "10 reads par espèce ; 1 read si"),
+                (300, "1 read par espèce</td>")):
+            page, _ = self.report("--max-reads", max_reads)
+            self.assertIn("<th>Limite de détection EMU</th><td>" + expected, page)
+
     def test_heure_locale(self):
         # Le conteneur est à l'heure UTC : c'est le décalage transmis qui compte
         for offset, hours in (("+00:00", 0), ("+02:00", 2), ("-05:30", -5.5)):

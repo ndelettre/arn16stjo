@@ -161,6 +161,20 @@ def esc(text):
     return html.escape(str(text))
 
 
+def detection_limit(max_reads):
+    """Plus petit nombre de reads avec lequel EMU garde une espèce.
+
+    Seuil adaptatif écrit dans le code d'EMU 3.6.2 (freq_thresh), sans option pour
+    le modifier : abondance ≥ 10 / n au-delà de 1 000 reads alignés sur la base, soit 10 reads ;
+    ≥ 1 / (n + 1) sinon, soit 1 read. À relire si la version d'EMU change.
+    """
+    if 0 < max_reads <= 1000:
+        return "1 read par espèce"
+    share = " (soit {} % pour {} reads)".format(
+        "{:.2g}".format(1000 / max_reads).replace(".", ","), fmt_int(max_reads)) if max_reads else ""
+    return "10 reads par espèce{} ; 1 read si l'échantillon a au plus {} reads".format(share, fmt_int(1000))
+
+
 def section(title, icon_path, body):
     return """
     <div class="section">
@@ -342,6 +356,8 @@ def main():
     for item in args.param:
         key, _, value = item.partition("=")
         params_rows.append("<tr><th>{}</th><td>{}</td></tr>".format(esc(key), esc(value)))
+    params_rows.append("<tr><th>Limite de détection EMU</th><td>{}</td></tr>".format(
+        detection_limit(args.max_reads)))
     # Seuils par défaut du run : ceux d'une vue modifiée sont écrits au-dessus
     # du graphique d'abondance (fonction compute() du gabarit).
     params_rows.append("<tr><th>Seuils d'affichage par défaut</th><td>≥ {} reads et ≥ {} %</td></tr>".format(

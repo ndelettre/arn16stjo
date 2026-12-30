@@ -9,7 +9,12 @@
     --keep-counts            → ajoute la colonne "estimated counts" (nombre de
                                reads estimé par espèce, utile pour les seuils
                                du rapport et le contrôle interne)
-    --min-abundance          → seuil interne d'EMU (défaut 0.0001 = 0,01 %)
+    --min-abundance          → sans effet sur la table conservée : EMU l'applique
+                               seulement à une table complémentaire, supprimée plus bas
+
+    Limite de détection : EMU retire de sa table principale les espèces de moins
+    de 10 reads (échantillon de plus de 1 000 reads alignés) ou de moins d'1 read
+    (en dessous). Ce seuil est fixé dans le code d'EMU, aucune option ne le change.
     --keep-read-assignments  → (optionnel) probabilité d'attribution de chaque read
     --output-unclassified    → (optionnel) FASTQ des reads non classés
 

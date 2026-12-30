@@ -53,7 +53,6 @@ process REPORT {
         "Génome hôte=${params.host_reference ?: 'aucun'}",
         "Base EMU=${params.emu_db}",
         "Reads analysés par EMU=${params.emu_max_reads ? "au plus ${params.emu_max_reads} par échantillon" : 'tous'}",
-        "Seuil interne EMU=${params.emu_min_abundance}",
         "Contrôle interne=${spike_name ?: 'aucun'}",
     ].collect { item -> "--param ${shellQuote(item)}" }.join(' ')
     """

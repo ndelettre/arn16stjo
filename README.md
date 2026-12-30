@@ -116,7 +116,7 @@ Deux fichiers donnant le même nom d'échantillon (ex. `S1.fastq` et `S1.fastq.g
 | `--host_reference` | `/data/databases/host/GRCh38.fa.gz` (à adapter) | Génome de l'hôte (FASTA ou `.mmi`) ; vide ou `false` = étape ignorée |
 | `--emu_db` | `/data/databases/emu_db/emu_db_mar2026` (à adapter) | Dossier de la base EMU |
 | `--emu_max_reads` | `20000` | Reads analysés par EMU au maximum, tirés au hasard (0 = tous) |
-| `--emu_min_abundance` | `0.0001` | Seuil interne d'EMU (0,01 %) |
+| `--emu_min_abundance` | `0.0001` | Option `--min-abundance` d'EMU ; **sans effet sur les tables et le rapport** (voir « Limite de détection ») |
 | `--emu_keep_read_assignments` | `false` | Table d'attribution read → espèce |
 | `--emu_output_unclassified` | `false` | FASTQ des reads non classés |
 | `--spike_in` | `aucun` | Contrôle interne : `aucun`, `spike_in_I` (D6320) ou `spike_in_II` (D6321) |
@@ -170,7 +170,8 @@ Points à connaître :
 - **Lignes non classées** : dans les tables EMU, `unmapped` = reads sans alignement sur la base 16S ; `mapped_filtered` et `mapped_unclassified` = reads alignés mais non attribués. Dans les tables `emu-combined-*`, ces reads sont regroupés sur la ligne sans nom de taxon.
 - **Échantillon sans read** (barcode vide, tout filtré, tout hôte, aucun read 16S) : le run continue, l'échantillon apparaît avec 0 read classé.
 - **Sous-échantillonnage** : EMU devient très lent au-delà de quelques dizaines de milliers de reads (la base 2026 est très redondante : ~30 reads/s avec 4 cœurs, plus de 12 h pour 1,4 million de reads). Au plus `--emu_max_reads` reads (20 000 par défaut) sont tirés au hasard par échantillon, avec une graine fixe : relancer le pipeline sur les mêmes données donne les mêmes reads (Chopper tourne sur 1 seul cœur pour conserver leur ordre). Avec 20 000 reads, un taxon à 1 % représente ~200 reads. Les nombres de reads d'EMU et du contrôle interne portent sur ces reads analysés ; `emu_reads_summary.tsv` donne, pour chaque échantillon, le nombre de reads avant et après sous-échantillonnage.
-- **Seuils d'affichage** (≥ 20 reads et ≥ 1 %) : appliqués dans le rapport HTML et modifiables dans la page ; les tables ci-dessus contiennent tous les taxons.
+- **Limite de détection** : EMU retire les espèces de moins de 10 reads dans un échantillon de plus de 1 000 reads alignés (0,05 % pour 20 000 reads), de moins d'1 read en dessous. Ce seuil est fixé dans EMU : seul le nombre de reads analysés (`--emu_max_reads`) change le pourcentage détectable.
+- **Seuils d'affichage** (≥ 20 reads et ≥ 1 %) : appliqués dans le rapport HTML et modifiables dans la page ; les tables ci-dessus contiennent tous les taxons gardés par EMU.
 
 ### Rapport HTML (`output/rapport_16S.html`)
 
