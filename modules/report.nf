@@ -61,7 +61,7 @@ process REPORT {
         --output rapport_16S.html \\
         --logo "${logo}" \\
         --version ${shellQuote(workflow.manifest.version)} \\
-        --utc-offset "${utc_offset}" \\
+        --utc-offset="${utc_offset}" \\
         --spike-name ${shellQuote(spike_name)} \\
         --spike-species ${shellQuote(spike_species)} \\
         --max-reads ${params.emu_max_reads} \\

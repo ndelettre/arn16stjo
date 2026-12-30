@@ -232,7 +232,7 @@ class ReportTest(ScriptTest):
     def test_heure_locale(self):
         # Le conteneur est à l'heure UTC : c'est le décalage transmis qui compte
         for offset, hours in (("+00:00", 0), ("+02:00", 2), ("-05:30", -5.5)):
-            page, _ = self.report("--utc-offset", offset)
+            page, _ = self.report("--utc-offset=" + offset)  # "=" : "-05:30" serait pris pour une option
             shown = datetime.strptime(re.search(r"Rapport généré le ([^<]*)<", page).group(1), "%d/%m/%Y à %H:%M")
             expected = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=hours)
             self.assertLess(abs(expected - shown), timedelta(minutes=2), offset)
