@@ -37,11 +37,21 @@ process NANOSTAT {
     // LEÇON : `head -c 1` ferme le pipe dès le premier octet lu, ce qui envoie
     // un SIGPIPE à gzip. Le `|| true` évite que `set -o pipefail` transforme
     // ce signal normal en erreur du process.
+    //
+    // LEÇON : ce `|| true` avale aussi les vraies erreurs de gzip : une archive
+    // illisible passerait pour un FASTQ vide. On teste donc d'abord l'archive
+    // entière (gzip -t) ; si elle est corrompue ou tronquée, le process échoue
+    // (même contrôle que dans CHOPPER).
     // ─────────────────────────────────────────────────────────────────────────
     script:
     def out = "${sample_id}_${stage}_nanostat.tsv"
     """
     set -euo pipefail
+
+    if [[ "${fastq}" == *.gz ]] && ! gzip -t "${fastq}" 2>/dev/null; then
+        echo "ERREUR : ${fastq} n'est pas une archive gzip valide (transfert incomplet ?)" >&2
+        exit 1
+    fi
 
     if [[ "${fastq}" == *.gz ]]; then
         n_bytes=\$( (gzip -cd "${fastq}" 2>/dev/null || true) | head -c 1 | wc -c)

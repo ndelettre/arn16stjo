@@ -52,10 +52,22 @@ process CHOPPER {
     // Un FASTQ d'entrée vide (barcode sans reads) n'est pas une erreur : on
     // produit un FASTQ vide pour que l'échantillon reste visible dans le
     // rapport avec 0 read, au lieu d'arrêter tout le run.
+    //
+    // LEÇON : ce garde ne regarde que le premier octet décompressé et ignore
+    // les erreurs de gzip : seul, il prendrait une archive illisible pour un
+    // barcode vide, et le run finirait en succès avec un échantillon à 0 read.
+    // On teste donc d'abord l'archive entière (gzip -t), pour distinguer trois
+    // états : illisible → erreur ; valide mais vide → 0 read ; valide → Chopper.
+    // Un .gz de 0 octet n'est pas une archive valide (transfert interrompu).
     // ─────────────────────────────────────────────────────────────────────────
     script:
     """
     set -euo pipefail
+
+    if [[ "${fastq}" == *.gz ]] && ! gzip -t "${fastq}" 2>/dev/null; then
+        echo "ERREUR : ${fastq} n'est pas une archive gzip valide (transfert incomplet ?)" >&2
+        exit 1
+    fi
 
     if [[ "${fastq}" == *.gz ]]; then
         n_bytes=\$( (gzip -cd "${fastq}" 2>/dev/null || true) | head -c 1 | wc -c)

@@ -56,5 +56,19 @@ left=$(find "$WORK/$SCENARIO/work" -type f \( -name '*_filtered.fastq' -o -name 
 [ -z "$left" ] || fail "fichiers intermédiaires non supprimés : $left"
 echo "  ok : fichiers intermédiaires supprimés"
 
+# ── C1 : une archive gzip corrompue arrête le run avec un message clair ───────
+# (le barcode vide mais valide, barcode03, est vérifié par les scénarios
+# précédents : 0 read, sans arrêter le run)
+for corrupted in illisible tronque; do
+    mkdir -p "$WORK/fastq_$corrupted"
+    cp "$DATA/fastq/barcode01.fastq.gz" "$DATA/fastq_corrompu/$corrupted.fastq.gz" "$WORK/fastq_$corrupted/"
+    if run_pipeline "archive_$corrupted" --fastq_dir "$WORK/fastq_$corrupted"; then
+        fail "le run devait échouer"
+    fi
+    grep -q "ERREUR : $corrupted.fastq.gz n'est pas une archive gzip valide" "$WORK/$SCENARIO/run.log" \
+        || fail "message d'erreur attendu absent"
+    echo "  ok : run arrêté avec le message attendu"
+done
+
 rm -rf "$WORK"
 echo "Tous les tests du pipeline passent."
