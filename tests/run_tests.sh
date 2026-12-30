@@ -70,5 +70,17 @@ for corrupted in illisible tronque; do
     echo "  ok : run arrêté avec le message attendu"
 done
 
+# ── R8 : souche du contrôle interne absente de la base EMU ───────────────────
+# La base est modifiée : Truepera radiovictrix n'y figure plus comme espèce,
+# mais une ligne au champ espèce vide porte ce nom dans la colonne suivante.
+# L'avertissement doit apparaître. "-preview" exécute main.nf sans lancer les tâches.
+cp -r "$DATA/emu_db" "$WORK/emu_db_r8"
+sed 's/\tTruepera radiovictrix\t/\t\tTruepera radiovictrix\t/' "$DATA/emu_db/taxonomy.tsv" > "$WORK/emu_db_r8/taxonomy.tsv"
+run_pipeline base_incomplete -preview --emu_db "$WORK/emu_db_r8" || fail "le run devait réussir"
+grep -q "Contrôle interne : 'Truepera radiovictrix' est absente" "$WORK/$SCENARIO/run.log" \
+    || fail "avertissement attendu absent"
+[ "$(grep -c "est absente de la base EMU" "$WORK/$SCENARIO/run.log")" -eq 1 ] || fail "avertissement en trop"
+echo "  ok : souche absente signalée malgré un champ espèce vide"
+
 rm -rf "$WORK"
 echo "Tous les tests du pipeline passent."

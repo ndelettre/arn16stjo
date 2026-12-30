@@ -111,8 +111,14 @@ workflow {
 
     // Vérifie que les souches du contrôle existent dans la base EMU : sinon,
     // leurs reads seraient attribués à une espèce proche et fausseraient tout.
+    // LEÇON : split('\t', -1) garde les champs vides, alors que tokenize('\t')
+    // les saute : sur une ligne sans nom d'espèce, tokenize lirait le genre à
+    // la place de l'espèce (2e colonne). Une ligne sans tabulation est ignorée.
     if (spike_in) {
-        def db_species = file("${params.emu_db}/taxonomy.tsv").readLines().collect { line -> line.tokenize('\t')[1] } as Set
+        def db_species = file("${params.emu_db}/taxonomy.tsv").readLines()
+            .collect { line -> line.split('\t', -1) }
+            .findAll { fields -> fields.size() > 1 }
+            .collect { fields -> fields[1] } as Set
         spike_in.species.findAll { sp -> !db_species.contains(sp) }.each { sp ->
             log.warn "Contrôle interne : '${sp}' est absente de la base EMU ${params.emu_db}"
         }
