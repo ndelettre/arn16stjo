@@ -1,7 +1,7 @@
 #!/usr/bin/env nextflow
 /*
 ========================================================================================
-    ARN16StJo — PIPELINE 16S FULL-LENGTH NANOPORE (EMU)  v0.3.2
+    ARN16StJo — PIPELINE 16S FULL-LENGTH NANOPORE (EMU)
     Compatible EPI2ME | Nextflow DSL2
 ========================================================================================
     WORKFLOW :
@@ -59,9 +59,12 @@ workflow {
         : null
 
     // ── Bannière de démarrage ─────────────────────────────────────────────────
+    // La version n'est écrite qu'à un seul endroit : manifest.version, dans
+    // nextflow.config. padRight() garde le cadre aligné quelle que soit sa longueur.
+    def banner_title = "     ARN16StJo - 16S FULL-LENGTH NANOPORE (EMU)  v${workflow.manifest.version}".padRight(58)
     log.info """
     ╔══════════════════════════════════════════════════════════╗
-    ║     ARN16StJo - 16S FULL-LENGTH NANOPORE (EMU)  v0.3.2   ║
+    ║${banner_title}║
     ╚══════════════════════════════════════════════════════════╝
       Dossier FASTQ   : ${params.fastq_dir}
       Dossier sortie  : ${params.outdir}

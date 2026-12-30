@@ -728,7 +728,9 @@ function renderTable(rows, rank, colorOf) {
 // Export CSV : séparateur « ; » et virgule décimale (Excel en français)
 document.getElementById("csvBtn").addEventListener("click", () => {
     const num = (v, d) => v === null ? "" : v.toFixed(d).replace(".", ",");
-    const quote = s => '"' + String(s).replace(/"/g, '""') + '"';
+    // Un texte commençant par = + - @ serait pris pour une formule par Excel :
+    // une apostrophe placée devant le fait lire comme du texte.
+    const quote = s => '"' + String(s).replace(/^[=+@-]/, "'$&").replace(/"/g, '""') + '"';
     const lines = ["Echantillon;Rang;Taxon;Reads estimes;Abondance (%)"];
     currentRows.forEach(r => lines.push([quote(r.sample), rankSel.value, quote(r.taxon), num(r.reads, 1), num(r.pct, 2)].join(";")));
     const blob = new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"});
