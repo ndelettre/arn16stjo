@@ -27,6 +27,11 @@ process DELETE_INTERMEDIATE {
     // LEÇON : comme HOST_INDEX_CLEANUP, un process "exec:" (code Groovy exécuté
     // par Nextflow, sans conteneur). Le fichier est reçu en "val" pour avoir
     // son chemin réel dans le dossier de travail de l'étape qui l'a produit.
+    //
+    // LEÇON : delete() ne lève pas d'erreur si la suppression échoue (droits,
+    // disque en lecture seule...) : elle renvoie false. On le teste pour ne pas
+    // annoncer une suppression qui n'a pas eu lieu. Ce n'est qu'un avertissement :
+    // de l'espace disque non libéré ne justifie pas d'arrêter le run.
     // ─────────────────────────────────────────────────────────────────────────
     input:
     tuple val(sample_id), val(fastq)
@@ -34,6 +39,9 @@ process DELETE_INTERMEDIATE {
     exec:
     def fastq_file = fastq.toRealPath()
     def size_gb = String.format('%.2f', fastq_file.size() / 1e9)
-    fastq_file.delete()
-    log.info "${sample_id} : fichier intermédiaire supprimé (${size_gb} Go) : ${fastq_file.name}"
+    if (fastq_file.delete()) {
+        log.info "${sample_id} : fichier intermédiaire supprimé (${size_gb} Go) : ${fastq_file.name}"
+    } else {
+        log.warn "${sample_id} : fichier intermédiaire NON supprimé (${size_gb} Go encore occupés) : ${fastq_file}"
+    }
 }

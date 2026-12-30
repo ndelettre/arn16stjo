@@ -82,5 +82,23 @@ grep -q "Contrôle interne : 'Truepera radiovictrix' est absente" "$WORK/$SCENAR
 [ "$(grep -c "est absente de la base EMU" "$WORK/$SCENARIO/run.log")" -eq 1 ] || fail "avertissement en trop"
 echo "  ok : souche absente signalée malgré un champ espèce vide"
 
+# ── C9 : une suppression impossible est signalée, sans arrêter le run ────────
+# Un dossier non vide ne peut pas être supprimé par delete() : il remplace ici
+# un fichier protégé.
+SCENARIO=suppression_impossible
+echo "== $SCENARIO"
+mkdir -p "$WORK/$SCENARIO/protege" && touch "$WORK/$SCENARIO/protege/fichier"
+cat > "$WORK/$SCENARIO/test.nf" <<EOF
+include { DELETE_INTERMEDIATE } from '$REPO/modules/delete_intermediate.nf'
+include { HOST_INDEX_CLEANUP  } from '$REPO/modules/host_index_cleanup.nf'
+workflow {
+    DELETE_INTERMEDIATE(channel.of(tuple('s1', file("$WORK/$SCENARIO/protege"))))
+    HOST_INDEX_CLEANUP(file("$WORK/$SCENARIO/protege"), true)
+}
+EOF
+(cd "$WORK/$SCENARIO" && "$NEXTFLOW" run test.nf -ansi-log false > run.log 2>&1) || fail "le run devait réussir"
+[ "$(grep -c "NON supprimé" "$WORK/$SCENARIO/run.log")" -eq 2 ] || fail "avertissements attendus absents"
+echo "  ok : suppressions impossibles signalées"
+
 rm -rf "$WORK"
 echo "Tous les tests du pipeline passent."
