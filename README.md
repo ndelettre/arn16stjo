@@ -200,4 +200,4 @@ Toutes les images sont figées sur une version exacte pour garantir la reproduct
 | minimap2 (hôte) | `staphb/minimap2:2.31` |
 | pigz (compression finale) | `quay.io/biocontainers/pigz:2.8` |
 | EMU | `quay.io/biocontainers/emu:3.6.2--hdfd78af_0` |
-| Rapport (Python) | `nicolasdelettre/phyloreport:1.0.1` |
+| Rapport (Python) | `python:3.12.16` (image officielle, figée par son empreinte sha256) |
