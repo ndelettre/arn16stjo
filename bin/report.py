@@ -24,6 +24,7 @@ Fichiers lus dans --input-dir :
     {sample}_host.tsv                                           (HOST_FILTER, optionnel)
     {sample}_subsample.tsv                                      (SUBSAMPLE)
     {sample}_rel-abundance.tsv                                  (EMU)
+    spike_in_counts.tsv                                         (SPIKE_IN, si contrôle interne)
 Avec --versions : versions.yml                                  (versions des outils)
 
 Usage :
@@ -107,11 +108,11 @@ def read_emu(path, spike_species):
     """
     Table EMU {sample}_rel-abundance.tsv (avec "estimated counts").
     Renvoie les reads estimés par taxon (hors contrôle interne) pour chaque
-    rang, et les totaux utiles au résumé.
+    rang, et les totaux utiles au résumé. Le contrôle interne est seulement
+    écarté ici : ses reads et abondances sont calculés par spike_in_counts.py.
     """
     by_rank = {rank: {} for rank, _ in RANKS}
-    spike = {}
-    total = classified = 0.0
+    total = classified = bacteria = 0.0
     with open(path, encoding="utf-8") as handle:
         for row in csv.DictReader(handle, delimiter="\t"):
             try:
@@ -124,17 +125,16 @@ def read_emu(path, spike_species):
             classified += reads
             species = (row.get("species") or "").strip()
             if species in spike_species:
-                spike[species] = spike.get(species, 0.0) + reads
                 continue
+            bacteria += reads
             for rank, label in RANKS:
                 name = (row.get(rank) or "").strip() or "Non attribué ({})".format(label.lower())
                 by_rank[rank][name] = by_rank[rank].get(name, 0.0) + reads
     return {
         "by_rank": by_rank,
-        "spike": spike,
         "total": total,
         "classified": classified,
-        "bacteria": classified - sum(spike.values()),
+        "bacteria": bacteria,
     }
 
 
@@ -318,21 +318,28 @@ def main():
     qc_html = '<div id="qc_chart" class="chart"></div>' + qc_head
 
     # ── Contrôle interne ─────────────────────────────────────────────────────
+    # Chiffres repris tels quels de spike_in_counts.tsv (process SPIKE_IN) : un
+    # seul calcul, donc les mêmes valeurs dans le tableau publié et le rapport.
     if spike_species:
+        counts = {(row["sample"], row["species"]): row
+                  for row in read_rows_tsv(os.path.join(args.input_dir, "spike_in_counts.tsv"))}
         spike_rows = []
         for s in samples:
-            e = emu.get(s)
             row = [esc(s)]
             for sp in spike_species:
-                if e is None:
+                count = counts.get((s, sp))
+                if count is None:
                     row.append('<span class="dash">—</span>')
                     continue
-                reads = e["spike"].get(sp, 0.0)
-                row.append(fmt_int(reads) + ' <span class="sub">(' + fmt_pct(reads, e["classified"], 2) + ")</span>")
+                # Sans aucun read classé, un pourcentage n'a pas de sens : « — »
+                has_classified = s in emu and emu[s]["classified"] > 0
+                pct = fmt_float(float(count["pct_classified"]), 2) + " %" if has_classified else fmt_float(None)
+                row.append(fmt_int(float(count["estimated_reads"])) + ' <span class="sub">(' + pct + ")</span>")
             spike_rows.append(row)
         spike_html = ('<p class="lead">{}</p>'.format(esc(args.spike_name))
                       + table(["Échantillon"] + ['<i>{}</i>'.format(esc(sp)) for sp in spike_species], spike_rows)
                       + '<p class="note">Reads estimés par EMU (abondance en % des reads classés). '
+                        "Valeurs de spike_in_counts.tsv. "
                         "Le contrôle interne est retiré des graphiques et tableaux d'abondance.</p>")
     else:
         spike_html = '<p class="lead">Aucun contrôle interne déclaré pour ce run.</p>'

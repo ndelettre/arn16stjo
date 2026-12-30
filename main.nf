@@ -285,6 +285,9 @@ workflow {
     // ── Contrôle interne ──────────────────────────────────────────────────────
     if (spike_in) {
         SPIKE_IN(ch_abundance_tables, spike_in.name, spike_in.species.join(','))
+        ch_spike_in = SPIKE_IN.out.counts   // repris tel quel par le rapport
+    } else {
+        ch_spike_in = channel.empty()
     }
 
     // ── Versions des outils ───────────────────────────────────────────────────
@@ -310,6 +313,7 @@ workflow {
         .mix(ch_host_stats)
         .mix(SUBSAMPLE.out.stats.map { _sample_id, stats -> stats })
         .mix(EMU_ABUNDANCE.out.abundance.map { _sample_id, table -> table })
+        .mix(ch_spike_in)
         .collect()
 
     REPORT(

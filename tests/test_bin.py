@@ -211,6 +211,10 @@ class ReportTest(ScriptTest):
             [332249, 0.2, "Truepera radiovictrix", "Truepera", "Trueperaceae", 2.0],
             ["unmapped", 0, "", "", "", 90.0]])
         self.sample("barcode10", 50, 0, [["unmapped", 0, "", "", "", 0.0]])
+        self.write_tsv("spike_in_counts.tsv", [
+            ["sample", "control", "species", "expected", "estimated_reads", "pct_classified", "pct_total"],
+            ["barcode2", "Spike-in test", "Truepera radiovictrix", "oui", 2.0, 20.0, 2.0],
+            ["barcode10", "Spike-in test", "Truepera radiovictrix", "oui", 0.0, 0.0, 0.0]])
 
     def test_donnees_du_rapport(self):
         _, data = self.report()
@@ -235,6 +239,15 @@ class ReportTest(ScriptTest):
         page, data = self.report("--min-reads", 20, "--min-pct", 0.5)
         self.assertIn("<th>Seuils d'affichage par défaut</th><td>≥ 20 reads et ≥ 0,5 %</td>", page)
         self.assertEqual((data["AB"]["minReads"], data["AB"]["minPct"]), (20, 0.5))
+
+    def test_controle_interne_lu_dans_le_tsv(self):
+        # Des valeurs différentes de la table EMU : le rapport doit afficher
+        # celles du TSV, sans les recalculer
+        path = self.path("spike_in_counts.tsv")
+        self.write("spike_in_counts.tsv", self.read(path).replace("2.0\t20.0", "77.0\t33.33"))
+        page, _ = self.report()
+        self.assertIn('77 <span class="sub">(33,33 %)</span>', page)
+        self.assertIn('0 <span class="sub">(<span class="dash">—</span>)</span>', page)  # barcode10
 
     def test_parametres_affiches_et_echappes(self):
         page, _ = self.report("--param", "Dossier FASTQ=/data/<run>")
