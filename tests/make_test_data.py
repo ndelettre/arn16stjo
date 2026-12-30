@@ -17,7 +17,8 @@ délétions), dans les deux sens de lecture.
     barcode01  500 reads : 4 bactéries, Spike-in Control II et 50 reads "hôte"
     barcode02  500 reads : 90 % de séquences aléatoires (non classables)
     barcode03  archive gzip valide mais vide (barcode sans reads)
-    barcode04  100 reads trop courts : 0 read après Chopper
+    barcode04  100 reads trop courts : 0 read après Chopper (en-têtes au format
+               "clé=valeur" de MinKNOW ; les autres sont au format Dorado)
 Génome hôte (tests/data/host/) : 20 000 bases aléatoires, qui ne ressemblent à
 aucune bactérie. Sert à tester le retrait de l'hôte sans télécharger GRCh38.
 Fichiers corrompus (tests/data/fastq_corrompu/), qui doivent arrêter le run :
@@ -48,6 +49,11 @@ BARCODE01 = {
     "Imtechella halotolerans": 25, "Allobacillus halotolerans": 25,
 }
 HOST_READS = 50
+
+# Origine fictive écrite dans les en-têtes
+MODEL = "dna_r10.4.1_e8.2_400bps_sup@v5.2.0"
+RUN_ID = "00000000-1111-2222-3333-444444444444"
+FLOW_CELL = "TEST00001"
 
 
 def read_fasta(path):
@@ -82,13 +88,22 @@ def with_errors(rng, seq, rate=0.03):
     return "".join(out)
 
 
-def fastq_record(rng, name, seq):
+def fastq_record(rng, name, seq, index, old_header):
     # Une seule valeur de qualité par read (fichiers plus petits). 1 read sur
     # 20 est à Q7, sous le seuil Q10 : Chopper doit l'écarter.
-    # L'en-tête porte des balises, comme ceux de Dorado : elles doivent
-    # disparaître après Chopper.
+    # L'en-tête porte les mêmes balises que ceux de Dorado (ou, pour un
+    # échantillon, l'ancien format "clé=valeur" de MinKNOW) : elles sont relevées
+    # par BASECALLING_INFO et doivent disparaître après Chopper. Identifiants fictifs.
     quality = 7 if rng.random() < 0.05 else rng.randint(14, 25)
-    return f"@{name}\tqs:f:{quality}\tch:i:{rng.randint(1, 512)}\n{seq}\n+\n{chr(quality + 33) * len(seq)}\n"
+    channel = rng.randint(1, 512)
+    start = f"2026-01-15T{10 + index // 3600:02d}:{index // 60 % 60:02d}:{index % 60:02d}Z"
+    if old_header:
+        tags = (f" runid={RUN_ID} ch={channel} start_time={start} flow_cell_id={FLOW_CELL}"
+                f" basecall_model_version_id={MODEL}")
+    else:
+        tags = (f"\tqs:f:{quality}\tch:i:{channel}\tst:Z:{start}\tf5:Z:{FLOW_CELL}_00000000_11111111_0.pod5"
+                f"\tRG:Z:{RUN_ID}_{MODEL}_{name.split('_')[0]}")
+    return f"@{name}{tags}\n{seq}\n+\n{chr(quality + 33) * len(seq)}\n"
 
 
 def write_gz(path, text):
@@ -153,7 +168,8 @@ def main():
 
     def write_sample(name, reads, folder=fastq_dir):
         rng.shuffle(reads)
-        text = "".join(fastq_record(rng, f"{name}_read{i}", seq) for i, seq in enumerate(reads, 1))
+        text = "".join(fastq_record(rng, f"{name}_read{i}", seq, i, name == "barcode04")
+                       for i, seq in enumerate(reads, 1))
         write_gz(os.path.join(folder, f"{name}.fastq.gz"), text)
 
     write_sample("barcode01", [r for sp, n in BARCODE01.items() for r in simulate(sp, n)] + host_reads)
