@@ -2,7 +2,7 @@
 
 Pipeline Nextflow d'analyse du **16S full-length** séquencé sur **Oxford Nanopore** (R10.4.1), avec classification taxonomique par [EMU](https://github.com/treangenlab/emu) — compatible **EPI2ME Desktop**.
 
-> 🚧 Pipeline en cours de développement. Version actuelle : **0.4.1** (QC, retrait de l'hôte, classification EMU, rapport HTML).
+> 🚧 Pipeline en cours de développement. Version actuelle : **0.5.0** (QC, retrait de l'hôte, classification EMU, rapport HTML).
 
 ## Description
 
@@ -171,24 +171,31 @@ Points à connaître :
 - **Échantillon sans read** (barcode vide, tout filtré, tout hôte, aucun read 16S) : le run continue, l'échantillon apparaît avec 0 read classé.
 - **Sous-échantillonnage** : EMU devient très lent au-delà de quelques dizaines de milliers de reads (la base 2026 est très redondante : ~30 reads/s avec 4 cœurs, plus de 12 h pour 1,4 million de reads). Au plus `--emu_max_reads` reads (20 000 par défaut) sont tirés au hasard par échantillon, avec une graine fixe : relancer le pipeline sur les mêmes données donne les mêmes reads (Chopper tourne sur 1 seul cœur pour conserver leur ordre). Avec 20 000 reads, un taxon à 1 % représente ~200 reads. Les nombres de reads d'EMU et du contrôle interne portent sur ces reads analysés ; `emu_reads_summary.tsv` donne, pour chaque échantillon, le nombre de reads avant et après sous-échantillonnage.
 - **Limite de détection** : EMU retire les espèces de moins de 10 reads dans un échantillon de plus de 1 000 reads alignés (0,05 % pour 20 000 reads), de moins d'1 read en dessous. Ce seuil est fixé dans EMU : seul le nombre de reads analysés (`--emu_max_reads`) change le pourcentage détectable.
-- **Seuils d'affichage** (≥ 20 reads et ≥ 1 %) : appliqués dans le rapport HTML et modifiables dans la page ; les tables ci-dessus contiennent tous les taxons gardés par EMU.
+- **Seuils d'affichage** (≥ 200 reads et ≥ 1 %) : appliqués dans le rapport HTML et modifiables dans la page ; les tables ci-dessus contiennent tous les taxons gardés par EMU.
 
 ### Rapport HTML (`output/rapport_16S.html`)
 
-Un seul fichier, au style du rapport phyloreport (logo HPSJ), à ouvrir dans un navigateur (Plotly est chargé depuis Internet) :
+Un seul fichier, au style du rapport phyloreport (logo HPSJ), à ouvrir dans un navigateur, même sans accès à Internet.
 
-- **Paramètres du run** et chiffres clés (échantillons, reads bruts, après Chopper, analysés par EMU) ;
+**Rubriques repliées à l'ouverture**, en haut de page (un clic les ouvre) :
+- **Paramètres du run**, avec la limite de détection d'EMU et les seuils par défaut ;
 - **Résumé par échantillon** : reads bruts, après Chopper, reads hôte (nombre et %), sans l'hôte, analysés et classés par EMU ;
-- **Contrôle qualité** (NanoStat) avant / après Chopper : graphique des reads (échelle log ; un échantillon sans read y porte la mention « 0 read ») et tableau (reads, Mb, longueur médiane, Q médiane, N50) ;
-- **Contrôle interne** : reads estimés et abondance (% des reads classés) de chaque souche, par échantillon ;
-- **Abondances relatives** (EMU) :
-  - barres empilées par échantillon, au rang **espèce, genre ou famille** ;
-  - un taxon est affiché s'il atteint **à la fois** le nombre de reads minimum (20 par défaut) **et** l'abondance minimale (1 % par défaut) ; ces deux seuils se modifient dans la page ; le reste est regroupé dans « Sous les seuils » ;
-  - les seuils appliqués sont écrits au-dessus du graphique (donc sur une impression ou une image exportée), avec les seuils par défaut s'ils ont été modifiés ;
-  - un bandeau donne, au-dessus de chaque barre, la **part des reads analysés qui a pu être classée** : les barres vont toujours jusqu'à 100 % des reads *classés*, même quand la plupart des reads ne le sont pas ;
-  - le contrôle interne est retiré et les abondances recalculées sur 100 % des reads classés ;
-  - les 8 taxons les plus abondants ont chacun leur couleur (fixe, quels que soient les seuils), les autres sont regroupés dans « Autres taxons » (détail au survol) ;
-  - tableau détaillé (échantillon, taxon, reads, %) téléchargeable en **CSV** (séparateur « ; », compatible Excel).
+- **Contrôle qualité (NanoStat)** avant / après Chopper : graphique des reads (échelle log ; « 0 read » est écrit en toutes lettres) et tableau (reads, Mb, longueur médiane, Q médian, N50) ;
+- **Abondances relatives (EMU)** de tous les échantillons : barres empilées horizontales, avec la **part des reads analysés qui a pu être classée** au bout de chaque barre (les barres vont toujours jusqu'à 100 % des reads *classés*), et tableau détaillé. Les 8 taxons les plus abondants ont chacun leur couleur, les autres sont regroupés dans « Autres taxons » (détail au survol).
+
+**Cadre de résultats** : on choisit l'échantillon dans la liste (ou en cliquant sur son nom dans une rubrique), et le cadre affiche :
+- le parcours des reads, des reads bruts aux reads classés ;
+- la qualité des reads avant et après Chopper ;
+- le contrôle interne : reads estimés et abondance (% des reads classés) de chaque souche ;
+- les abondances relatives, avec le nombre de reads sur lequel elles sont calculées.
+
+Points communs aux deux vues des abondances :
+- rang au choix : **espèce, genre ou famille** ;
+- un taxon est affiché s'il atteint **à la fois** le nombre de reads minimum (200 par défaut) **et** l'abondance minimale (1 % par défaut) ; ces deux seuils se modifient dans la page, pour les deux vues en même temps ; le reste est regroupé dans « Sous les seuils » ;
+- le contrôle interne est retiré et les abondances recalculées sur 100 % des reads classés ;
+- export **CSV** de l'échantillon ou de tous (séparateur « ; », compatible Excel).
+
+À l'impression, seuls l'échantillon affiché et les rubriques ouvertes sont imprimés.
 
 ## Tests
 

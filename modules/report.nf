@@ -4,11 +4,12 @@
 ========================================================================================
     Rassemble les résultats de tous les échantillons dans un seul fichier HTML
     (script bin/report.py, style phyloreport, logo HPSJ) :
-      - résumé par échantillon (reads bruts, après Chopper, hôte, analysés par EMU)
-      - contrôle qualité NanoStat avant / après Chopper
-      - contrôle interne ZymoBIOMICS (reads et abondance par souche)
-      - abondances EMU par espèce / genre / famille : seuils (reads ET %)
-        modifiables dans la page, tableau détaillé exportable en CSV
+      - un cadre de résultats où l'on choisit l'échantillon : parcours des reads,
+        qualité avant / après Chopper, contrôle interne, abondances relatives
+      - des vues d'ensemble du run, repliées à l'ouverture : résumé, contrôle
+        qualité NanoStat, abondances EMU de tous les échantillons
+      - abondances par espèce / genre / famille : seuils (reads ET %)
+        modifiables dans la page, export CSV
 
     Sortie :
     - rapport_16S.html (dans --outdir)
@@ -65,7 +66,7 @@ process REPORT {
         --spike-name ${shellQuote(spike_name)} \\
         --spike-species ${shellQuote(spike_species)} \\
         --max-reads ${params.emu_max_reads} \\
-        --min-reads 20 \\
+        --min-reads 200 \\
         --min-pct 1 \\
         --versions "${versions}" \\
         ${run_params}

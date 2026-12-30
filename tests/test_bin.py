@@ -15,6 +15,7 @@ import gzip
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -153,8 +154,9 @@ class ReportTest(ScriptTest):
         run("report.py", "--input-dir", self.dir, "--output", self.path("r.html"),
             "--spike-name", "Spike-in test", "--spike-species", "Truepera radiovictrix", *extra)
         page = self.read("r.html")
-        data = {name: json.loads(re.search(rf"^const {name} = (.*);$", page, re.M).group(1))
-                for name in ("QC", "AB")}
+        names = {"RUN": r"\{.* samples: RUN\}", "AB": "AB"}
+        data = {name: json.loads(re.search(rf"^const {names[name]} = (.*);$", page, re.M).group(1))
+                for name in ("RUN", "AB")}
         return page, data
 
     def sample(self, name, raw, filtered, emu_rows):
@@ -181,8 +183,10 @@ class ReportTest(ScriptTest):
     def test_donnees_du_rapport(self):
         _, data = self.report()
         self.assertEqual(data["AB"]["samples"], ["barcode2", "barcode10"])  # tri naturel
-        self.assertEqual(data["QC"]["raw"], [120, 50])
-        self.assertEqual(data["QC"]["filtered"], [100, 0])
+        runs = data["RUN"]["samples"]
+        self.assertEqual({s: (d["raw"]["reads"], d["filt"]["reads"], d["analysed"]) for s, d in runs.items()},
+                         {"barcode2": (120, 100, 100), "barcode10": (50, 0, 0)})
+        self.assertIsNone(runs["barcode2"]["host"])  # recherche de l'hôte non faite : ni 0, ni oubli
         self.assertEqual(data["AB"]["classified"], {"barcode2": 10, "barcode10": 0})
 
     def test_controle_interne_retire_des_abondances(self):
@@ -207,9 +211,11 @@ class ReportTest(ScriptTest):
         # celles du TSV, sans les recalculer
         path = self.path("spike_in_counts.tsv")
         self.write("spike_in_counts.tsv", self.read(path).replace("2.0\t20.0", "77.0\t33.33"))
-        page, _ = self.report()
-        self.assertIn('77 <span class="sub">(33,33 %)</span>', page)
-        self.assertIn('0 <span class="sub">(<span class="dash">—</span>)</span>', page)  # barcode10
+        _, data = self.report()
+        spike = {s: d["spike"] for s, d in data["RUN"]["samples"].items()}
+        self.assertEqual(spike["barcode2"], [{"name": "Truepera radiovictrix", "reads": 77, "pct": 33.33}])
+        # barcode10 : aucun read classé, donc pas de pourcentage
+        self.assertEqual(spike["barcode10"], [{"name": "Truepera radiovictrix", "reads": 0, "pct": None}])
 
     def test_parametres_affiches_et_echappes(self):
         page, _ = self.report("--param", "Dossier FASTQ=/data/<run>")
@@ -218,8 +224,7 @@ class ReportTest(ScriptTest):
     def test_versions_des_outils(self):
         versions = self.write("versions.yml", 'EMU: "3.6.2"\nminimap2 (hôte): "2.31-r1302"\n')
         page, _ = self.report("--versions", versions)
-        self.assertIn('<span class="soft-tag">EMU 3.6.2</span>', page)
-        self.assertIn('<span class="soft-tag">minimap2 (hôte) 2.31-r1302</span>', page)
+        self.assertIn("<footer><span>EMU 3.6.2, minimap2 (hôte) 2.31-r1302</span>", page)
 
     def test_limite_de_detection_emu(self):
         for max_reads, expected in (
@@ -236,6 +241,20 @@ class ReportTest(ScriptTest):
             shown = datetime.strptime(re.search(r"Rapport généré le ([^<]*)<", page).group(1), "%d/%m/%Y à %H:%M")
             expected = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=hours)
             self.assertLess(abs(expected - shown), timedelta(minutes=2), offset)
+
+    def test_seuils_par_defaut_sans_option(self):
+        _, data = self.report()
+        self.assertEqual((data["AB"]["minReads"], data["AB"]["minPct"]), (200, 1))
+
+    def test_page_sans_internet(self):
+        self.assertIsNone(re.search(r"""(?:src|href)=["']?(?:https?:)?//""", self.report()[0]))
+
+    @unittest.skipUnless(shutil.which("node"), "node absent")
+    def test_syntaxe_du_script_de_la_page(self):
+        # Une faute de syntaxe laisserait une page vide, sans erreur du pipeline
+        script = re.search(r"<script>(.*)</script>", self.report()[0], re.S).group(1)
+        result = subprocess.run(["node", "--check", self.write("page.js", script)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_gabarit_entierement_rempli(self):
         self.assertNotIn("%%", self.report()[0])
