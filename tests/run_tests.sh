@@ -47,6 +47,18 @@ check_results() {
 run_pipeline profil_test || fail "le run devait réussir"
 check_results
 
+# ── Reproductibilité : un second run identique donne exactement les mêmes
+# reads tirés au hasard et les mêmes tables EMU ───────────────────────────────
+run_pipeline profil_test_bis || fail "le run devait réussir"
+for sample in barcode01 barcode02; do
+    first=$(find "$WORK/profil_test/work" -type f -name "${sample}_emu_input.fastq")
+    second=$(find "$WORK/profil_test_bis/work" -type f -name "${sample}_emu_input.fastq")
+    cmp -s "$first" "$second" || fail "reads tirés différents entre deux runs ($sample)"
+done
+diff -r "$WORK/profil_test/results/emu" "$WORK/profil_test_bis/results/emu" -x '*.log' > /dev/null \
+    || fail "tables EMU différentes entre deux runs"
+echo "  ok : mêmes reads tirés et mêmes tables EMU"
+
 # ── Avec un génome hôte et tous les reads (pas de tirage au hasard) ──────────
 # Vérifie aussi la compression des reads publiés et le ménage dans work/.
 run_pipeline avec_hote --host_reference "$DATA/host/mini_hote.fa" --emu_max_reads 0 \

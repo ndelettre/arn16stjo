@@ -6,11 +6,9 @@ Compare les résultats d'un run sur le jeu de test (tests/data/) à ceux
 attendus. S'arrête avec un message à la première différence.
 
 Les nombres de reads après Chopper, après retrait de l'hôte et après tirage
-doivent être EXACTS. Les reads estimés par EMU sont comparés :
-  - à 1 read près quand tous les reads sont analysés (--all-reads) ;
-  - à 30 reads près avec le tirage au hasard : Chopper, sur plusieurs cœurs,
-    écrit les reads dans un ordre qui change d'un run à l'autre, donc ce ne
-    sont pas exactement les mêmes 300 reads qui sont tirés à chaque fois.
+doivent être EXACTS. Les reads estimés par EMU sont comparés à la composition
+de barcode01 : à 1 read près quand tous les reads sont analysés (--all-reads),
+à 30 reads près avec le tirage au hasard de 300 reads (écart d'échantillonnage).
 Si une mise à jour volontaire d'un outil ou d'un réglage change ces valeurs,
 elles sont à revoir ici, et le changement à signaler dans le message de commit.
 

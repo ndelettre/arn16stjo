@@ -61,6 +61,13 @@ process CHOPPER {
     // états : illisible → erreur ; valide mais vide → 0 read ; valide → Chopper.
     // Un .gz de 0 octet n'est pas une archive valide (transfert interrompu).
     //
+    // LEÇON : --threads 1 est volontaire. Avec plusieurs cœurs, Chopper garde les
+    // mêmes reads mais les écrit dans un ordre qui change à chaque run ; or
+    // SUBSAMPLE tire des reads d'après leur position dans le fichier : malgré sa
+    // graine fixe, il tirait donc des reads différents d'un run à l'autre. Avec 1
+    // cœur, l'ordre du FASTQ d'origine est conservé et le tirage est reproductible.
+    // Le 2e cœur réservé au process (label process_low) sert à awk.
+    //
     // LEÇON : la version affichée dans le rapport est lue dans le tag de l'image
     // Docker, et non avec "chopper --version" comme pour les autres outils :
     // Chopper 0.9.0 annonce "0.8.0" (numéro oublié par ses auteurs dans cette
@@ -91,7 +98,7 @@ process CHOPPER {
             --quality ${params.min_quality} \\
             --minlength ${params.min_length} \\
             --maxlength ${params.max_length} \\
-            --threads ${task.cpus} \\
+            --threads 1 \\
             --input "${fastq}" \\
             2> "${sample_id}_chopper.log" \\
             | awk 'NR % 4 == 1 { print \$1; next } { print }' \\

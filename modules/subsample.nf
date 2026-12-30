@@ -8,7 +8,8 @@
     --emu_max_reads reads par échantillon (20 000 par défaut ; 0 = tous).
 
     Le tirage utilise une graine fixe (bin/subsample_fastq.py) : relancer le
-    pipeline sur les mêmes données donne exactement les mêmes reads.
+    pipeline sur les mêmes données donne exactement les mêmes reads. Condition :
+    les reads doivent arriver dans le même ordre, d'où Chopper sur 1 cœur.
 
     Avec 20 000 reads, un taxon à 1 % représente ~200 reads : les abondances
     relatives restent fiables. Les comptes de reads d'EMU (et du contrôle
