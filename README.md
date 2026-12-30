@@ -56,6 +56,17 @@ unzip emu_db_mar2026.zip && rm emu_db_mar2026.zip
 # → /data/databases/emu_db/emu_db_mar2026/{species_taxid.fasta, taxonomy.tsv}
 ```
 
+> ⚠️ **Chemins à adapter.** `/data/databases/...` est l'emplacement des bases sur la station de travail du laboratoire, et la valeur par défaut des paramètres `--host_reference` et `--emu_db`. Si vos bases sont ailleurs, indiquez leur chemin au lancement, dans le formulaire d'EPI2ME ou en ligne de commande :
+>
+> ```bash
+> nextflow run ndelettre/arn16stjo \
+>     --fastq_dir /chemin/vers/fastq \
+>     --host_reference /mes/bases/GRCh38.fa.gz \
+>     --emu_db /mes/bases/emu_db_mar2026
+> ```
+>
+> Il n'est pas nécessaire de modifier `nextflow.config`. Le pipeline s'arrête dès le démarrage, avec un message explicite, si le génome de l'hôte ou la base EMU est introuvable. Pour lancer sans retrait de l'hôte : `--host_reference false`.
+
 Le génome de l'hôte peut être fourni :
 - en **FASTA** : il est indexé une fois au début de chaque run (quelques minutes, ~10-15 Go de RAM). L'index (~7 Go) est écrit dans le dossier de travail de Nextflow, puis **supprimé dès que tous les échantillons sont alignés** ;
 - déjà indexé en **`.mmi`** (`minimap2 -x map-ont -d GRCh38.mmi GRCh38.fa.gz`) : il est utilisé tel quel et n'est jamais supprimé.
@@ -102,8 +113,8 @@ Deux fichiers donnant le même nom d'échantillon (ex. `S1.fastq` et `S1.fastq.g
 | `--min_length` | `1200` | Longueur minimale des reads (bp) |
 | `--max_length` | `1800` | Longueur maximale des reads (bp) |
 | `--min_quality` | `10` | Q-score moyen minimal des reads |
-| `--host_reference` | `/data/databases/host/GRCh38.fa.gz` | Génome de l'hôte (FASTA ou `.mmi`) ; vide ou `false` = étape ignorée |
-| `--emu_db` | `/data/databases/emu_db/emu_db_mar2026` | Dossier de la base EMU |
+| `--host_reference` | `/data/databases/host/GRCh38.fa.gz` (à adapter) | Génome de l'hôte (FASTA ou `.mmi`) ; vide ou `false` = étape ignorée |
+| `--emu_db` | `/data/databases/emu_db/emu_db_mar2026` (à adapter) | Dossier de la base EMU |
 | `--emu_max_reads` | `20000` | Reads analysés par EMU au maximum, tirés au hasard (0 = tous) |
 | `--emu_min_abundance` | `0.0001` | Seuil interne d'EMU (0,01 %) |
 | `--emu_keep_read_assignments` | `false` | Table d'attribution read → espèce |
